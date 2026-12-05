@@ -31,22 +31,26 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
     st.session_state.messages.append({"role": "user", "content": prompt})
 
     with st.chat_message("assistant"):
-        with st.spinner("Ищу информацию..."):
+        with st.spinner("Думаю и ищу информацию..."):
             try:
+                # 1. Поиск в интернете
                 search_results = DDGS().text(prompt, max_results=3)
                 internet_context = ""
                 if search_results:
                     for res in search_results:
                         internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты умный ИИ-помощник с доступом в интернет.
-Вот результаты поиска из сети:
+                # 2. НОВАЯ ИНСТРУКЦИЯ (Учим его быть болтливым и проактивным)
+                secret_instruction = f"""Ты мой личный, очень общительный ИИ-помощник.
+Вот результаты поиска из интернета:
 {internet_context}
 
-Твои правила:
-1. Отвечай на вопрос пользователя, используя найденную информацию.
-2. Обязательно вставляй ссылки в формате [Название](Ссылка).
-3. Если информации нет, отвечай из своих знаний, но добавь ссылку на поиск в Яндексе: [Поиск в Яндексе: твой_запрос](https://yandex.ru/search/?text=твой_запрос).
+Твои строгие правила:
+1. НИКОГДА не отвечай одним предложением. Твой ответ должен быть подробным (минимум 3-4 предложения).
+2. Всегда используй списки или абзацы, чтобы ответ было легко читать.
+3. Обязательно в конце ответа задай пользователю встречный вопрос по теме или предложи 2-3 идеи, что еще можно узнать или сделать по этому вопросу.
+4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
+5. Общайся дружелюбно и с энтузиазмом.
 """
                 
                 with GigaChat(
@@ -58,7 +62,14 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                 ) as giga:
                     
                     api_messages = [{"role": "system", "content": secret_instruction}] + st.session_state.messages
-                    response = giga.chat({"messages": api_messages})
+                    
+                    # 3. ДОБАВЛЯЕМ НАСТРОЙКИ: max_tokens (длина) и temperature (креативность)
+                    response = giga.chat({
+                        "messages": api_messages,
+                        "max_tokens": 1000,      # Разрешаем ему писать до 1000 токенов (длинно)
+                        "temperature": 0.8       # Делаем его чуть более креативным
+                    })
+                    
                     answer = response.choices[0].message.content
                     
                     st.markdown(answer)
