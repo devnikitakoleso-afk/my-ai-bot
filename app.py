@@ -35,6 +35,23 @@ with st.sidebar:
         st.session_state.current_chat = selected_chat
         st.rerun()
 
+    # 👇👇👇 БЛОК ПЕРЕИМЕНОВАНИЯ ЧАТА 👇👇👇
+    st.write("---")
+    st.write("✏️ **Переименовать чат:**")
+    
+    # Поле для ввода нового имени (по умолчанию там текущее имя)
+    new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
+    
+    if st.button("Сохранить имя", use_container_width=True):
+        # Проверяем, что имя не пустое и такого еще нет
+        if new_name and new_name != st.session_state.current_chat and new_name not in st.session_state.chats:
+            # Забираем старые сообщения и переносим в новое имя
+            old_messages = st.session_state.chats.pop(st.session_state.current_chat)
+            st.session_state.chats[new_name] = old_messages
+            st.session_state.current_chat = new_name
+            st.rerun()
+    # 👆👆👆 КОНЕЦ БЛОКА ПЕРЕИМЕНОВАНИЯ 👆👆👆
+
 # --- ОСНОВНОЙ ЭКРАН ---
 st.title(f"💬 {st.session_state.current_chat}")
 
@@ -46,19 +63,17 @@ for message in st.session_state.chats[st.session_state.current_chat]:
 # Поле ввода
 if prompt := st.chat_input("Спроси что-нибудь..."):
     
-    # Автопереименование чата по первому вопросу
+    # Автопереименование чата по первому вопросу (если он еще "Новый чат")
     if len(st.session_state.chats[st.session_state.current_chat]) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:25] + "..." if len(prompt) > 25 else prompt
         old_messages = st.session_state.chats.pop(st.session_state.current_chat)
         st.session_state.chats[new_title] = old_messages
         st.session_state.current_chat = new_title
 
-    # Сохраняем сообщение пользователя
     with st.chat_message("user"):
         st.markdown(prompt)
     st.session_state.chats[st.session_state.current_chat].append({"role": "user", "content": prompt})
 
-    # Бот думает
     with st.chat_message("assistant"):
         with st.spinner("Думаю и ищу информацию..."):
             try:
@@ -73,11 +88,11 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
 {internet_context}
 
 Твои правила:
-1. Общайся живо, дружелюбно и по делу. Не пиши как скучная энциклопедия!
+1. Общайся живо, дружелюбно и по делу.
 2. Если вопрос сложный, используй списки. Если простой — отвечай 2-3 предложениями.
-3. Обязательно используй эмодзи, чтобы делать ответ ярче (но не перебарщивай).
+3. Обязательно используй эмодзи.
 4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
-5. В конце ответа, если уместно, коротко предложи, что еще мы можем обсудить по этой теме.
+5. В конце ответа предложи, что еще мы можем обсудить.
 """
                 
                 with GigaChat(
