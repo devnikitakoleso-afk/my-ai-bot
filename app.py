@@ -8,8 +8,6 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # --- ИНИЦИАЛИЗАЦИЯ ПАМЯТИ ДЛЯ ЧАТОВ ---
-# Создаем "словарь", где будем хранить все чаты. 
-# По умолчанию создаем один чат с названием "Новый чат".
 if "chats" not in st.session_state:
     st.session_state.chats = {"Новый чат": []}
 if "current_chat" not in st.session_state:
@@ -21,30 +19,26 @@ with st.sidebar:
     
     # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
-        # Придумываем имя для нового чата (например, "Новый чат 2")
         new_chat_name = f"Новый чат {len(st.session_state.chats) + 1}"
         st.session_state.chats[new_chat_name] = []
-        st.session_state.current_chat = new_chat_name # Переключаемся на него
-        st.rerun() # Перезагружаем страницу, чтобы обновить список
+        st.session_state.current_chat = new_chat_name 
+        st.rerun() 
 
     st.write("---")
     
-    # Список всех существующих чатов (кнопки-переключатели)
+    # Список всех существующих чатов
     chat_names = list(st.session_state.chats.keys())
-    
-    # Используем радио-кнопки для выбора чата (выглядит как список)
     selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
     
-    # Если пользователь выбрал другой чат, переключаемся на него
+    # Переключение чатов
     if selected_chat != st.session_state.current_chat:
         st.session_state.current_chat = selected_chat
         st.rerun()
 
 # --- ОСНОВНОЙ ЭКРАН ---
-# Заголовок меняется в зависимости от названия чата
 st.title(f"💬 {st.session_state.current_chat}")
 
-# Показываем сообщения ТОЛЬКО текущего чата
+# Показываем сообщения текущего чата
 for message in st.session_state.chats[st.session_state.current_chat]:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
@@ -52,18 +46,14 @@ for message in st.session_state.chats[st.session_state.current_chat]:
 # Поле ввода
 if prompt := st.chat_input("Спроси что-нибудь..."):
     
-    # --- МАГИЯ АВТОПЕРЕИМЕНОВАНИЯ ---
-    # Если это первое сообщение в чате, называем чат по первым 25 символам вопроса
+    # Автопереименование чата по первому вопросу
     if len(st.session_state.chats[st.session_state.current_chat]) == 0 and "Новый чат" in st.session_state.current_chat:
-        # Обрезаем текст, чтобы название не было слишком длинным
         new_title = prompt[:25] + "..." if len(prompt) > 25 else prompt
-        
-        # Меняем название чата в словаре (удаляем старый, добавляем новый)
         old_messages = st.session_state.chats.pop(st.session_state.current_chat)
         st.session_state.chats[new_title] = old_messages
         st.session_state.current_chat = new_title
 
-    # Сохраняем и показываем сообщение пользователя в ТЕКУЩИЙ чат
+    # Сохраняем сообщение пользователя
     with st.chat_message("user"):
         st.markdown(prompt)
     st.session_state.chats[st.session_state.current_chat].append({"role": "user", "content": prompt})
@@ -72,7 +62,6 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
     with st.chat_message("assistant"):
         with st.spinner("Думаю и ищу информацию..."):
             try:
-                # Поиск в интернете
                 search_results = DDGS().text(prompt, max_results=3)
                 internet_context = ""
                 if search_results:
@@ -99,7 +88,6 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     verify_ssl_certs=False
                 ) as giga:
                     
-                    # Передаем историю ТОЛЬКО текущего чата
                     current_messages = st.session_state.chats[st.session_state.current_chat]
                     api_messages = [{"role": "system", "content": secret_instruction}] + current_messages
                     
@@ -112,7 +100,6 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     answer = response.choices[0].message.content
                     
                     st.markdown(answer)
-                    # Сохраняем ответ бота в текущий чат
                     st.session_state.chats[st.session_state.current_chat].append({"role": "assistant", "content": answer})
                     
             except Exception as e:
