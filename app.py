@@ -8,16 +8,13 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ЦВЕТ ФОНА (можешь менять эти коды) */
+        /* 1. ЦВЕТ ФОНА */
         .stApp {
             background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
         }
         
-        /* 2. Убираем белые полосы сверху и снизу */
+        /* 2. Убираем белые полосы сверху */
         [data-testid="stHeader"] {
-            background-color: transparent !important;
-        }
-        [data-testid="stBottom"] {
             background-color: transparent !important;
         }
         
@@ -43,7 +40,7 @@ st.markdown("""
             border-right: 1px solid rgba(255, 255, 255, 0.1);
         }
         
-        /* 6. Красивые кнопки (зеленые) */
+        /* 6. Красивые кнопки */
         .stButton>button {
             background: linear-gradient(90deg, #10b981, #059669);
             color: white;
@@ -56,11 +53,25 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* 7. Поле ввода внизу (делаем его темным) */
+        /* --- 7. МАГИЯ ДЛЯ НИЖНЕЙ ПАНЕЛИ --- */
+        /* Делаем фон вокруг поля ввода прозрачным/темным */
+        [data-testid="stBottom"] {
+            background-color: transparent !important;
+        }
+        [data-testid="stBottom"] > div {
+            background-color: transparent !important;
+        }
+        
+        /* 8. Само поле ввода делаем темно-серым с белым текстом */
         .stChatInput textarea {
-            background-color: rgba(255, 255, 255, 0.1) !important;
-            color: white !important;
+            background-color: #1e293b !important;
+            color: #ffffff !important;
+            border: 1px solid #334155 !important;
             border-radius: 20px !important;
+        }
+        /* Убираем белый фон у контейнера ввода */
+        .stChatFloatingInputContainer {
+            background-color: transparent !important;
         }
     </style>
 """, unsafe_allow_html=True)
