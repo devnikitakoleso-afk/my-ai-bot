@@ -227,9 +227,8 @@ def process_message(prompt, image_file):
     with st.chat_message("assistant"):
         with st.spinner("KRA думает..."):
             try:
-                # --- ПРОВЕРЯЕМ, ПРОСИТ ЛИ ПОЛЬЗОВАТЕЛЬ НАРИСОВАТЬ ---
-                # Если в тексте есть слова "нарисуй", "сгенерируй", "картинку" - включаем режим рисования
-                is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "нарисуешь", "картинку"])
+                # Добавили слова "фото", "картинку", "изображение"
+                is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "нарисуешь", "картинку", "фото", "изображение"])
                 
                 internet_context = ""
                 if prompt and not is_draw_request:
@@ -248,8 +247,7 @@ def process_message(prompt, image_file):
 3. Если пользователь прислал картинку, подробно опиши, что на ней.
 """
 
-                # --- ВЫБИРАЕМ МОДЕЛЬ ---
-                # GigaChat-2-Max не умеет рисовать, а базовая GigaChat умеет!
+                # Для рисования Сбер требует модель GigaChat (без Max)
                 model_to_use = "GigaChat" if is_draw_request else "GigaChat-2-Max"
                 
                 with GigaChat(
@@ -279,42 +277,41 @@ def process_message(prompt, image_file):
                         "temperature": 0.7
                     }
 
-                    # Если просят нарисовать, ПРИНУДИТЕЛЬНО заставляем вызвать функцию
                     if is_draw_request:
+                        # Правильный формат функции text2image без лишних параметров
                         payload["functions"] = [{
                             "name": "text2image",
                             "description": "Генерирует изображение по текстовому описанию",
-                            "parameters": {"type": "object", "properties": {}} # Пустые параметры
+                            "parameters": {"type": "object", "properties": {}}
                         }]
-                        payload["function_call"] = {"name": "text2image"} # Жестко указываем, какую функцию вызвать
+                        payload["function_call"] = "auto" # Даем нейросети самой решить вызвать функцию
                     
                     # Отправляем запрос
                     response = giga.chat(payload)
                     message = response.choices[0].message
+                    content = message.content or "" # Если content пустой, делаем пустую строку
+                    
                     generated_img_base64 = None
                     
                     # --- ОБРАБАТЫВАЕМ ОТВЕТ ---
                     if is_draw_request:
-                        # Если рисовали, ищем в ответе тег <img src="...">
-                        match = re.search(r'<img src="([^"]+)"', message.content or "")
+                        # Ищем тег <img src="...">
+                        match = re.search(r'<img src="([^"]+)"', content)
                         if match:
                             image_uuid = match.group(1)
-                            # Скачиваем картинку
                             image_file_data = giga.get_image(image_uuid)
                             generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
                             answer = "Вот картинка, которую я нарисовал! 🎨"
                         else:
-                            answer = "Я попытался нарисовать, но не смог. Попробуй переформулировать запрос!"
+                            # ЕСЛИ КАРТИНКИ НЕТ, ПОКАЗЫВАЕМ ОТЛАДКУ
+                            answer = f"Я не смог нарисовать. Вот что ответил сервер: `{content}`"
                     else:
-                        # Если просто общались, берем текст
-                        answer = message.content
+                        answer = content
                     
-                    # Показываем результат
                     st.markdown(answer)
                     if generated_img_base64:
                         st.image(base64.b64decode(generated_img_base64), width=400)
                     
-                    # Сохраняем в базу
                     save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
             except Exception as e:
