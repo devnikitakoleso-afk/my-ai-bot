@@ -251,8 +251,8 @@ def process_message(prompt, image_file):
 with st.sidebar:
 
     # 👇 ТВОЙ ЛОГОТИП И НАЗВАНИЕ 👇
-    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>🤖 AI Никиты</h1>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Мой личный помощник</p>", unsafe_allow_html=True)
+    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiberRUS AI (KRA)</h1>", unsafe_allow_html=True)
+    st.markdown("<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Твой личный помощник</p>", unsafe_allow_html=True)
     st.write("---")
     # 👆 КОНЕЦ БЛОКА 👆
 
