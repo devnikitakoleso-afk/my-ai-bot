@@ -8,7 +8,7 @@ import base64
 import hashlib
 import re
 import traceback
-import httpx  # Библиотека для работы с сетью (нужна для обработки таймаута)
+import httpx
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -158,7 +158,7 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (С УВЕЛИЧЕННЫМ ТАЙМАУТОМ)
+# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (ИСПРАВЛЕННЫЙ)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -178,6 +178,7 @@ def process_message(prompt, image_file):
     with st.chat_message("assistant"):
         with st.spinner("KRA думает..."):
             try:
+                # Проверяем, просит ли пользователь нарисовать картинку
                 is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "картинку", "фото", "изображение"])
                 
                 internet_context = ""
@@ -190,9 +191,10 @@ def process_message(prompt, image_file):
                 secret_instruction = f"""Ты KiderRUS-AI (KRA), общайся дружелюбно. Используй эмодзи.
 Результаты поиска: {internet_context}
 """
+                # Используем модель GigaChat-2-Max (она точно работает)
                 model_to_use = "GigaChat-2-Max"
                 
-                # ВАЖНО: Добавили timeout=120 (ждем ответ до 2 минут)
+                # Увеличиваем таймаут до 120 секунд (чтобы бот успел нарисовать)
                 with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model=model_to_use, base_url="https://api.giga.chat/v1", verify_ssl_certs=False, timeout=120) as giga:
                     
                     current_messages = get_messages(USER, st.session_state.current_chat)
@@ -226,7 +228,11 @@ def process_message(prompt, image_file):
                         if match:
                             image_uuid = match.group(1)
                             image_file_data = giga.get_image(image_uuid)
-                            generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
+                            
+                            # ИСПРАВЛЕНИЕ: content уже является строкой Base64! 
+                            # Мы просто берем его напрямую, без повторного кодирования.
+                            generated_img_base64 = image_file_data.content
+                            
                             answer = "Вот картинка, которую я нарисовал! 🎨"
                         else:
                             answer = f"⚠️ Сбер не нарисовал. Ответ: `{content}`"
@@ -235,13 +241,13 @@ def process_message(prompt, image_file):
                     
                     st.markdown(answer)
                     if generated_img_base64:
+                        # Декодируем Base64 для показа на экране
                         st.image(base64.b64decode(generated_img_base64), width=400)
                     
                     save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
             except httpx.ReadTimeout:
-                # Красивая обработка таймаута
-                st.warning("⏳ Сервер Сбера задумался над картинкой и не успел ответить. Подожди немного и попробуй еще раз, или напиши запрос попроще.")
+                st.warning("⏳ Сервер Сбера задумался над картинкой и не успел ответить. Подожди немного и попробуй еще раз.")
             except Exception as e:
                 st.error("Произошла ошибка при запросе:")
                 st.code(traceback.format_exc())
