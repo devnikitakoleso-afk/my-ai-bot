@@ -7,7 +7,7 @@ import io                    # Работа с файлами в памяти
 import base64                # Кодирование картинок в текст
 import hashlib               # Шифрование паролей
 import re                    # Поиск тегов в тексте
-import json                  # Работа с форматом JSON
+import traceback             # Показывает полную ошибку (если что-то сломается)
 from gigachat import GigaChat # Наш ИИ
 from duckduckgo_search import DDGS # Поиск в интернете
 
@@ -157,7 +157,7 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (С ОТЛАДКОЙ)
+# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (ИСПРАВЛЕННЫЙ)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -177,7 +177,9 @@ def process_message(prompt, image_file):
     with st.chat_message("assistant"):
         with st.spinner("KRA думает..."):
             try:
-                is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "картинку", "фото"])
+                # Проверяем, просит ли пользователь нарисовать
+                is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "картинку", "фото", "изображение"])
+                
                 internet_context = ""
                 if prompt and not is_draw_request:
                     search_results = DDGS().text(prompt, max_results=3)
@@ -185,15 +187,16 @@ def process_message(prompt, image_file):
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты KiderRUS-AI (KRA). Ты общаешься живо и дружелюбно.
-Если пользователь просит нарисовать картинку, ты ОБЯЗАТЕЛЬНО вызываешь функцию text2image.
+                # Упрощенная инструкция
+                secret_instruction = f"""Ты KiderRUS-AI (KRA), общайся дружелюбно.
 Результаты поиска: {internet_context}
 """
-                
+                # Выбираем модель
                 model_to_use = "GigaChat" if is_draw_request else "GigaChat-2-Max"
                 
                 with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model=model_to_use, base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga:
                     
+                    # Формируем историю
                     current_messages = get_messages(USER, st.session_state.current_chat)
                     api_messages = [{"role": "system", "content": secret_instruction}]
                     for msg in current_messages[:-1]:
@@ -208,39 +211,31 @@ def process_message(prompt, image_file):
                     
                     api_messages.append(user_message)
                     
+                    # Делаем запрос БЕЗ сложных функций (GigaChat сам знает, как рисовать)
                     payload = {"messages": api_messages, "max_tokens": 800, "temperature": 0.7}
-
+                    
                     if is_draw_request:
-                        payload["functions"] = [{
-                            "name": "text2image",
-                            "description": "Генерирует изображение",
-                            "parameters": {"type": "object", "properties": {}}
-                        }]
-                        payload["function_call"] = "auto"
+                        st.info("Включаю режим рисования...")
+                        payload["function_call"] = "auto" # Разрешаем использовать инструменты
                     
                     response = giga.chat(payload)
                     message = response.choices[0].message
                     generated_img_base64 = None
                     
-                    # --- ОТЛАДКА ---
                     if is_draw_request:
-                        # Выводим всё, что пришло от сервера, чтобы понять, где картинка
-                        debug_text = f"**[ОТЛАДКА]**\nТекст ответа: `{message.content}`\nВызов функции: `{message.function_call}`"
-                        st.info(debug_text) # Показываем синюю плашку с отладкой
+                        # ПОКАЗЫВАЕМ ОТЛАДКУ
+                        raw_text = message.content or "Текст пустой"
+                        st.warning(f"⚠️ Отладка: Сервер ответил: `{raw_text}`")
                         
-                        # Пытаемся достать картинку
-                        if message.content and "<img" in message.content:
-                            match = re.search(r'<img src="([^"]+)"', message.content)
-                            if match:
-                                image_file_data = giga.get_image(match.group(1))
-                                generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
-                                answer = "Вот картинка! 🎨"
-                            else:
-                                answer = "Нашел тег, но не смог прочитать."
-                        elif message.function_call:
-                            answer = "Сервер вызвал функцию, но не прислал ID."
+                        # Ищем картинку в ответе
+                        match = re.search(r'<img src="([^"]+)"', raw_text)
+                        if match:
+                            image_uuid = match.group(1)
+                            image_file_data = giga.get_image(image_uuid)
+                            generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
+                            answer = "Вот картинка, которую я нарисовал! 🎨"
                         else:
-                            answer = "Сервер ничего не нарисовал."
+                            answer = "Я не нашел картинку в ответе сервера."
                     else:
                         answer = message.content or "Пустой ответ."
                     
@@ -251,7 +246,9 @@ def process_message(prompt, image_file):
                     save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
             except Exception as e:
-                st.error(f"Критическая ошибка: {e}")
+                # ЕСЛИ ОШИБКА - ПОКАЗЫВАЕМ ЕЕ ПОЛНОСТЬЮ
+                st.error("Произошла ошибка при запросе к ИИ:")
+                st.code(traceback.format_exc())
 
     st.session_state.attached_image = None
     st.session_state.uploader_key += 1
