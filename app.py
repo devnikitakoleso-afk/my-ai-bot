@@ -3,6 +3,8 @@ import sqlite3
 import tempfile
 import os
 import uuid
+import io
+import base64
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -14,155 +16,66 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 st.markdown("""
     <style>
         /* 1. ГЛАВНЫЙ ФОН */
-        .stApp {
-            background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
-        }
+        .stApp { background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%); }
         
         /* 2. БОКОВАЯ ПАНЕЛЬ */
-        [data-testid="stSidebar"] {
-            background-color: #3b0764; 
-            border-right: 2px solid #ec4899;
-        }
+        [data-testid="stSidebar"] { background-color: #3b0764; border-right: 2px solid #ec4899; }
         
         /* 3. ТЕКСТ (Желтый) */
-        h1, h2, h3, p, span {
-            color: #fde047 !important; 
-            font-family: 'Segoe UI', sans-serif;
-        }
-        
-        [data-testid="stSidebar"] h1, 
-        [data-testid="stSidebar"] h2, 
-        [data-testid="stSidebar"] p, 
-        [data-testid="stSidebar"] span, 
-        [data-testid="stSidebar"] label {
-            color: #fde047 !important;
-        }
+        h1, h2, h3, p, span { color: #fde047 !important; font-family: 'Segoe UI', sans-serif; }
+        [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] p, [data-testid="stSidebar"] span, [data-testid="stSidebar"] label { color: #fde047 !important; }
         
         /* 4. ПУЗЫРИ СООБЩЕНИЙ */
         [data-testid="stChatMessage"] {
-            background-color: rgba(59, 7, 100, 0.7); 
-            border-radius: 15px;
-            padding: 15px;
-            margin-bottom: 10px;
-            border: 1px solid #ec4899;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
+            background-color: rgba(59, 7, 100, 0.7); border-radius: 15px; padding: 15px; margin-bottom: 10px; border: 1px solid #ec4899; box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
         }
-        
-        [data-testid="stChatMessage"] p, 
-        [data-testid="stChatMessage"] span {
-            color: #fde047 !important; 
-        }
+        [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] span { color: #fde047 !important; }
         
         /* 5. КНОПКИ */
         .stButton>button {
-            background: linear-gradient(90deg, #ec4899, #9333ea);
-            color: white !important;
-            border-radius: 12px;
-            border: none;
-            font-weight: bold;
-            transition: transform 0.2s;
+            background: linear-gradient(90deg, #ec4899, #9333ea); color: white !important; border-radius: 12px; border: none; font-weight: bold; transition: transform 0.2s;
         }
-        .stButton>button:hover {
-            transform: scale(1.05);
-        }
+        .stButton>button:hover { transform: scale(1.05); }
         
         /* 6. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ */
-        [data-testid="stHeader"] {
-            background-color: transparent !important;
-        }
-        [data-testid="stBottom"], 
-        [data-testid="stBottom"] > div,
-        [data-testid="stBottomBlockContainer"],
-        .stChatFloatingInputContainer {
-            background-color: transparent !important;
-            background: transparent !important;
-        }
+        [data-testid="stHeader"] { background-color: transparent !important; }
+        [data-testid="stBottom"], [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"], .stChatFloatingInputContainer { background-color: transparent !important; background: transparent !important; }
         
         /* 7. ПОЛЕ ВВОДА */
-        [data-testid="stChatInput"] {
-            background-color: #ffffff !important;
-            border: 2px solid #fde047 !important; 
-            border-radius: 20px !important;
-        }
-
-        [data-testid="stChatInput"] textarea {
-            color: #000000 !important;
-            caret-color: #000000 !important;
-        }
-        
-        [data-testid="stChatInput"] textarea::placeholder {
-            color: #64748b !important; 
-            opacity: 1 !important;
-        }
+        [data-testid="stChatInput"] { background-color: #ffffff !important; border: 2px solid #fde047 !important; border-radius: 20px !important; }
+        [data-testid="stChatInput"] textarea { color: #000000 !important; caret-color: #000000 !important; }
+        [data-testid="stChatInput"] textarea::placeholder { color: #64748b !important; opacity: 1 !important; }
 
         /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ */
         [data-testid="stFileUploader"] {
-            position: fixed;
-            bottom: 17px; 
-            left: calc(50% - 370px); 
-            z-index: 9999;
-            width: 45px;
-            height: 45px;
-            min-height: 45px;
-            background: transparent !important;
-            border: none !important;
-            padding: 0 !important;
+            position: fixed; bottom: 17px; left: calc(50% - 370px); z-index: 9999;
+            width: 45px; height: 45px; min-height: 45px; background: transparent !important; border: none !important; padding: 0 !important;
         }
-        
-        [data-testid="stFileUploaderDropzone"] {
-            min-height: 45px !important;
-            padding: 0 !important;
-            background: transparent !important;
-            border: none !important;
-        }
-        
-        [data-testid="stFileUploaderDropzoneInstructions"],
-        [data-testid="stFileUploader"] label,
-        [data-testid="stFileUploader"] button span {
-            display: none !important;
-        }
-        
+        [data-testid="stFileUploaderDropzone"] { min-height: 45px !important; padding: 0 !important; background: transparent !important; border: none !important; }
+        [data-testid="stFileUploaderDropzoneInstructions"], [data-testid="stFileUploader"] label, [data-testid="stFileUploader"] button span { display: none !important; }
         [data-testid="stFileUploader"] button {
-            width: 45px !important;
-            height: 45px !important;
-            border-radius: 50% !important;
-            background-color: #ffffff !important; 
+            width: 45px !important; height: 45px !important; border-radius: 50% !important; background-color: #ffffff !important; 
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
-            background-size: 60% !important;
-            background-position: center !important;
-            background-repeat: no-repeat !important;
-            border: 2px solid #fde047 !important; 
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important;
-            color: transparent !important;
-            font-size: 0 !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            transition: transform 0.2s;
+            background-size: 60% !important; background-position: center !important; background-repeat: no-repeat !important;
+            border: 2px solid #fde047 !important; box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important; color: transparent !important; font-size: 0 !important; padding: 0 !important; margin: 0 !important; transition: transform 0.2s;
         }
-        
-        [data-testid="stFileUploader"] button:hover {
-            transform: scale(1.1);
-        }
+        [data-testid="stFileUploader"] button:hover { transform: scale(1.1); }
     </style>
 """, unsafe_allow_html=True)
 
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
-# Создаем папку для картинок, чтобы они не пропадали из чата
-if not os.path.exists("images"):
-    os.makedirs("images")
-
 # ==========================================
-# 2. БАЗА ДАННЫХ (SQLite)
+# 2. БАЗА ДАННЫХ (SQLite) - теперь с картинками!
 # ==========================================
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_path TEXT)''')
-    # Добавляем колонку image_path, если база старая
+    # Добавили колонку image_data для хранения картинок в базе
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
     try:
-        c.execute("ALTER TABLE messages ADD COLUMN image_path TEXT")
+        c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
     except sqlite3.OperationalError:
         pass
     conn.commit()
@@ -186,17 +99,17 @@ def create_chat(chat_name):
 def get_messages(chat_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("SELECT role, content, image_path FROM messages WHERE chat_name = ?", (chat_name,))
+    c.execute("SELECT role, content, image_data FROM messages WHERE chat_name = ?", (chat_name,))
     msgs = []
     for row in c.fetchall():
-        msgs.append({"role": row[0], "content": row[1], "image_path": row[2]})
+        msgs.append({"role": row[0], "content": row[1], "image_data": row[2]})
     conn.close()
     return msgs
 
-def save_message(chat_name, role, content, image_path=None):
+def save_message(chat_name, role, content, image_data=None):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("INSERT INTO messages (chat_name, role, content, image_path) VALUES (?, ?, ?, ?)", (chat_name, role, content, image_path))
+    c.execute("INSERT INTO messages (chat_name, role, content, image_data) VALUES (?, ?, ?, ?)", (chat_name, role, content, image_data))
     conn.commit()
     conn.close()
 
@@ -233,7 +146,7 @@ if "uploader_key" not in st.session_state:
 
 
 # ==========================================
-# 3. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (новая)
+# 3. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (Исправлена!)
 # ==========================================
 def process_message(prompt, image_file):
     # Автопереименование
@@ -242,22 +155,22 @@ def process_message(prompt, image_file):
         rename_chat(st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
-    # Сохраняем картинку на диск (чтобы она отображалась в чате)
-    saved_image_path = None
+    # Конвертируем картинку в Base64 (чтобы сохранить в БД и показать в чате)
+    image_base64 = None
+    image_bytes = None
     if image_file:
-        saved_image_path = f"images/{uuid.uuid4()}.jpg"
-        with open(saved_image_path, "wb") as f:
-            f.write(image_file.getvalue())
+        image_bytes = image_file.getvalue()
+        image_base64 = base64.b64encode(image_bytes).decode('utf-8')
 
     # Сохраняем и показываем сообщение пользователя
     display_text = prompt if prompt else "Вот картинка."
     
     with st.chat_message("user"):
         st.markdown(display_text)
-        if saved_image_path:
-            st.image(saved_image_path, width=200) # Показываем картинку в чате
+        if image_base64:
+            st.image(base64.b64decode(image_base64), width=200) # Показываем картинку
             
-    save_message(st.session_state.current_chat, "user", display_text, saved_image_path)
+    save_message(st.session_state.current_chat, "user", display_text, image_base64)
 
     # Бот думает
     with st.chat_message("assistant"):
@@ -291,20 +204,29 @@ def process_message(prompt, image_file):
                 ) as giga:
                     
                     current_messages = get_messages(st.session_state.current_chat)
-                    # Берем только текст для истории (без путей к файлам)
-                    api_messages = [{"role": "system", "content": secret_instruction}] + [{"role": m["role"], "content": m["content"]} for m in current_messages]
                     
-                    attachments = []
-                    if saved_image_path:
-                        with open(saved_image_path, "rb") as f:
-                            uploaded_file_info = giga.upload_file(f)
-                            attachments = [uploaded_file_info.id_] 
+                    # Берем историю, ИСКЛЮЧАЯ последнее сообщение (т.к. мы добавим его вручную с картинкой)
+                    api_messages = [{"role": "system", "content": secret_instruction}]
+                    for msg in current_messages[:-1]:
+                        api_messages.append({"role": msg["role"], "content": msg["content"]})
                     
+                    # Формируем последнее сообщение пользователя
                     final_prompt = prompt if prompt else "Опиши эту картинку."
+                    user_message = {"role": "user", "content": final_prompt}
+
+                    # Если есть картинка, загружаем её в GigaChat и прикрепляем ПРЯМО В СООБЩЕНИЕ
+                    if image_bytes:
+                        file_obj = io.BytesIO(image_bytes)
+                        file_obj.name = "image.jpg" 
+                        uploaded_file_info = giga.upload_file(file_obj)
+                        # ВАЖНО: attachments передаются внутри сообщения!
+                        user_message["attachments"] = [uploaded_file_info.id_] 
                     
+                    api_messages.append(user_message)
+                    
+                    # Отправляем запрос
                     response = giga.chat({
-                        "messages": api_messages + [{"role": "user", "content": final_prompt}],
-                        "attachments": attachments,
+                        "messages": api_messages,
                         "max_tokens": 800,       
                         "temperature": 0.7       
                     })
@@ -317,7 +239,7 @@ def process_message(prompt, image_file):
             except Exception as e:
                 st.error(f"Ошибка: {e}")
 
-    # Очищаем память после отправки
+    # Очищаем скрепку после отправки
     st.session_state.attached_image = None
     st.session_state.uploader_key += 1
     st.rerun()
@@ -380,8 +302,8 @@ st.title(f"💬 {st.session_state.current_chat}")
 for msg in get_messages(st.session_state.current_chat):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
-        if msg.get("image_path") and os.path.exists(msg["image_path"]):
-            st.image(msg["image_path"], width=200)
+        if msg.get("image_data"):
+            st.image(base64.b64decode(msg["image_data"]), width=200)
 
 # Скрепка
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
