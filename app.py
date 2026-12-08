@@ -176,7 +176,7 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     answer = response.choices[0].message.content
                     
                     st.markdown(answer)
-                        save_message(st.session_state.current_chat, "assistant", answer)
+                    save_message(st.session_state.current_chat, "assistant", answer)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
