@@ -157,7 +157,7 @@ init_db()
 # 3. АВТОРИЗАЦИЯ
 # ==========================================
 if "username" not in st.session_state:
-    st.title("Добро пожаловать в AI Никиты 🤖")
+    st.title("Добро пожаловать в KiderRUS-AI(KRA) 🤖")
     
     tab1, tab2 = st.tabs(["🔑 Вход", "📝 Регистрация"])
     
@@ -282,7 +282,7 @@ def process_message(prompt, image_file):
 # 5. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
-    st.markdown(f"<h1 style='text-align: center; color: #fde047;'>🤖 AI</h1>", unsafe_allow_html=True)
+    st.markdown(f"<h1 style='text-align: center; color: #fde047;'>🤖 KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
     st.markdown(f"<p style='text-align: center;'>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
     
     if st.button("🚪 Выйти", use_container_width=True):
