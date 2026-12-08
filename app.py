@@ -8,12 +8,12 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Светлее, фиолетовый с розовым отливом) */
+        /* 1. ГЛАВНЫЙ ФОН (Смесь розового и фиолетового) */
         .stApp {
-            background: linear-gradient(135deg, #7b2cbf 0%, #4c1d95 100%);
+            background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
         }
         
-        /* 2. БОКОВАЯ ПАНЕЛЬ (Оставляем темно-фиолетовой, как ты просил) */
+        /* 2. БОКОВАЯ ПАНЕЛЬ (Оставляем темно-фиолетовой) */
         [data-testid="stSidebar"] {
             background-color: #3b0764; 
             border-right: 2px solid #ec4899;
@@ -33,9 +33,9 @@ st.markdown("""
             color: #fde047 !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Сделали их чуть темнее фона для контраста) */
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Полупрозрачные, чтобы фон было видно) */
         [data-testid="stChatMessage"] {
-            background-color: rgba(59, 7, 100, 0.6); /* Полупрозрачный темно-фиолетовый */
+            background-color: rgba(59, 7, 100, 0.7); /* Темно-фиолетовый с прозрачностью */
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
