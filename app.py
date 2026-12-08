@@ -94,36 +94,59 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-        /* 8. КНОПКА ЗАГРУЗКИ БЕЗ ТЕКСТА */
+        /* ==========================================
+           8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ (Белая, без текста)
+           ========================================== */
+        /* Убираем лишние обертки */
         [data-testid="stFileUploader"] {
-            background-color: transparent; /* Убираем фон */
-            border: none;
-            padding: 0;
-            margin-bottom: 5px;
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            margin-bottom: 10px;
+            width: fit-content;
         }
-        /* Прячем все надписи (Drag and drop, лимиты) */
-        [data-testid="stFileUploaderDropzoneInstructions"] {
+        
+        /* Прячем стандартные надписи "Drag and drop" и облачко */
+        [data-testid="stFileUploaderDropzoneInstructions"],
+        [data-testid="stFileUploader"] label,
+        [data-testid="stFileUploaderDropzone"] > div:first-child {
             display: none !important;
         }
-        [data-testid="stFileUploader"] label {
-            display: none !important;
-        }
-        /* Оставляем только компактную кнопку "Browse files" */
+        
+        /* Делаем зону клика компактной */
         [data-testid="stFileUploaderDropzone"] {
-            min-height: 30px !important;
+            min-height: 0 !important;
             padding: 0 !important;
             background: transparent !important;
             border: none !important;
         }
-        [data-testid="stFileUploaderDropzone"] > div:first-child {
-            display: none !important; /* Прячем иконку облака */
-        }
+        
+        /* Сама кнопка: белый фон, без текста */
         [data-testid="stFileUploader"] button {
-            background-color: #fde047 !important; /* Желтая кнопка */
+            background-color: #ffffff !important; 
+            color: transparent !important; /* Прячем текст */
+            font-size: 0 !important; /* Прячем текст */
+            border: 2px solid #ec4899 !important; /* Розовая рамка */
+            border-radius: 15px !important;
+            width: 45px !important;
+            height: 45px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            transition: transform 0.2s;
+        }
+        
+        [data-testid="stFileUploader"] button:hover {
+            transform: scale(1.05);
+        }
+        
+        /* Вставляем скрепку через CSS */
+        [data-testid="stFileUploader"] button::before {
+            content: "📎" !important;
+            font-size: 24px !important;
             color: #3b0764 !important;
-            border-radius: 10px;
-            padding: 5px 15px;
-            font-weight: bold;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -256,7 +279,7 @@ for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# 👇 КНОПКА ЗАГРУЗКИ (убрали текст, спрятали стандартные надписи) 👇
+# Кнопка загрузки (теперь она выглядит как белая кнопка со скрепкой)
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
 
 # Поле ввода
@@ -324,7 +347,6 @@ if prompt or uploaded_file:
                         
                         with open(temp_path, "rb") as f:
                             uploaded_file_info = giga.upload_file(f)
-                            # ИСПОЛЬЗУЕМ id_
                             attachments = [uploaded_file_info.id_] 
                     
                     final_prompt = prompt if prompt else "Опиши эту картинку."
