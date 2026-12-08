@@ -13,15 +13,15 @@ st.markdown("""
             background: linear-gradient(135deg, #3d0a30 0%, #1e0518 100%);
         }
         
-        /* 2. БОКОВАЯ ПАНЕЛЬ (Очень темная, чтобы не сливаться с фоном) */
+        /* 2. БОКОВАЯ ПАНЕЛЬ (Возвращаем насыщенный темно-фиолетовый) */
         [data-testid="stSidebar"] {
-            background-color: #2b0318; 
+            background-color: #4c1d95; 
             border-right: 2px solid #ec4899; /* Яркая розовая рамка */
         }
         
         /* 3. ОСНОВНОЙ ТЕКСТ (Желтый) */
         h1, h2, h3, p, span {
-            color: #fde047 !important; /* Яркий желтый */
+            color: #fde047 !important; 
             font-family: 'Segoe UI', sans-serif;
         }
         
@@ -34,9 +34,9 @@ st.markdown("""
             color: #fde047 !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Темные, полупрозрачные с розовой рамкой) */
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ */
         [data-testid="stChatMessage"] {
-            background-color: rgba(61, 10, 48, 0.6); /* Темный фон */
+            background-color: rgba(61, 10, 48, 0.6); 
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
@@ -44,13 +44,12 @@ st.markdown("""
             box-shadow: 0 4px 6px rgba(0,0,0,0.3); 
         }
         
-        /* Текст внутри пузырей */
         [data-testid="stChatMessage"] p, 
         [data-testid="stChatMessage"] span {
             color: #fde047 !important; 
         }
         
-        /* 5. КНОПКИ (Яркие, розово-фиолетовые) */
+        /* 5. КНОПКИ */
         .stButton>button {
             background: linear-gradient(90deg, #ec4899, #9333ea);
             color: white !important;
@@ -75,14 +74,13 @@ st.markdown("""
             background: transparent !important;
         }
         
-        /* 7. ПОЛЕ ВВОДА (Оставляем белым, как ты просил, с желтой рамкой) */
+        /* 7. ПОЛЕ ВВОДА (Белое, с желтой рамкой) */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
-            border: 2px solid #fde047 !important; /* Желтая рамка */
+            border: 2px solid #fde047 !important; 
             border-radius: 20px !important;
         }
 
-        /* Текст внутри поля ввода - черный */
         [data-testid="stChatInput"] textarea {
             color: #000000 !important;
             caret-color: #000000 !important;
@@ -94,6 +92,7 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
+
 # --- ФУНКЦИИ ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ ---
 def init_db():
     # Подключаемся к файлу базы данных (если его нет, он создастся)
