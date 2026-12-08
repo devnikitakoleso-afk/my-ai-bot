@@ -12,97 +12,34 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 
 st.markdown("""
     <style>
-        /* Главный фон (смесь розового и фиолетового) */
-        .stApp {
-            background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
-        }
+        /* ... (весь твой предыдущий CSS для фона, пузырей и кнопок) ... */
         
-        /* Боковая панель */
-        [data-testid="stSidebar"] {
-            background-color: #3b0764; 
-            border-right: 2px solid #ec4899;
+        /* --- СТИЛИ ДЛЯ КНОПКИ-СКРЕПКИ --- */
+        /* Прячем стандартную надпись "Drag and drop..." */
+        [data-testid="stFileUploaderDropzone"] > div:first-child {
+            display: none;
         }
-        
-        /* Текст */
-        h1, h2, h3, p, span {
-            color: #fde047 !important; 
-            font-family: 'Segoe UI', sans-serif;
+        /* Прячем имя загруженного файла и крестик */
+        [data-testid="stFileUploaderFileName"], 
+        [data-testid="stFileUploader"] button[title="Clear file"] {
+            display: none !important;
         }
-        
-        [data-testid="stSidebar"] h1, 
-        [data-testid="stSidebar"] h2, 
-        [data-testid="stSidebar"] p, 
-        [data-testid="stSidebar"] span, 
-        [data-testid="stSidebar"] label {
-            color: #fde047 !important;
+        /* Делаем саму кнопку компактной и похожей на скрепку */
+        [data-testid="stFileUploader"] > div:nth-child(1) > div:nth-child(1) {
+            min-height: 0;
+            padding: 0;
         }
-        
-        /* Пузыри сообщений */
-        [data-testid="stChatMessage"] {
-            background-color: rgba(59, 7, 100, 0.7);
-            border-radius: 15px;
-            padding: 15px;
-            margin-bottom: 10px;
-            border: 1px solid #ec4899;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
-        }
-        
-        [data-testid="stChatMessage"] p, 
-        [data-testid="stChatMessage"] span {
-            color: #fde047 !important; 
-        }
-        
-        /* Кнопки */
-        .stButton>button {
-            background: linear-gradient(90deg, #ec4899, #9333ea);
-            color: white !important;
-            border-radius: 12px;
-            border: none;
-            font-weight: bold;
-            transition: transform 0.2s;
-        }
-        .stButton>button:hover {
-            transform: scale(1.05);
-        }
-        
-        /* Убираем белые полосы */
-        [data-testid="stHeader"] {
-            background-color: transparent !important;
-        }
-        [data-testid="stBottom"], 
-        [data-testid="stBottom"] > div,
-        [data-testid="stBottomBlockContainer"],
-        .stChatFloatingInputContainer {
-            background-color: transparent !important;
-            background: transparent !important;
-        }
-        
-        /* Поле ввода */
-        [data-testid="stChatInput"] {
-            background-color: #ffffff !important;
-            border: 2px solid #fde047 !important; 
-            border-radius: 20px !important;
-        }
-
-        [data-testid="stChatInput"] textarea {
-            color: #000000 !important;
-            caret-color: #000000 !important;
-        }
-        
-        [data-testid="stChatInput"] textarea::placeholder {
-            color: #64748b !important; 
-            opacity: 1 !important;
-        }
-        
-        /* Красим кнопку загрузки файла в желтый цвет */
         [data-testid="stFileUploader"] button {
-            background: #fde047 !important;
-            color: #3b0764 !important;
+            background-color: transparent !important;
+            color: #fde047 !important; /* Желтый цвет, как у текста */
             border: none;
-            border-radius: 10px;
+            font-size: 24px; /* Размер иконки */
+            padding: 0 5px;
         }
-        [data-testid="stFileUploader"] label {
-            color: #fde047 !important;
+        /* Убираем рамку у самого контейнера загрузки */
+        [data-testid="stFileUploader"] > div {
+            border: none !important;
+            background: transparent !important;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -113,6 +50,7 @@ AUTH_KEY = st.secrets["AUTH_KEY"]
 # ==========================================
 # 2. БАЗА ДАННЫХ (SQLite)
 # ==========================================
+# ... (функции init_db, get_all_chats и т.д. остаются без изменений) ...
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
@@ -240,14 +178,18 @@ for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# 👇👇👇 БЛОК ЗАГРУЗКИ КАРТИНКИ (ТЕПЕРЬ ВНИЗУ) 👇👇👇
-uploaded_file = st.file_uploader("Прикрепить картинку для анализа 📷:", type=["jpg", "jpeg", "png"])
-if uploaded_file:
-    st.image(uploaded_file, caption="Готово к отправке", width=200)
-# 👆👆👆 ---------------------------------------- 👆👆👆
+# 👇👇👇 КНОПКА-СКРЕПКА И ПОЛЕ ВВОДА В ОДНОМ РЯДУ 👇👇👇
+col1, col2 = st.columns([1, 15])
 
-# Поле ввода
-if prompt := st.chat_input("Спроси что-нибудь..."):
+with col1:
+    # Убираем надпись "Прикрепить картинку", оставляем только кнопку
+    uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key="file_uploader")
+
+with col2:
+    prompt = st.chat_input("Спроси что-нибудь...")
+
+# Если есть и текст, и картинка, или только картинка — обрабатываем
+if prompt or uploaded_file:
     
     # Автопереименование
     if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -257,13 +199,13 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
         rename_chat(st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
-    # Сохраняем и показываем сообщение пользователя
-    display_text = prompt
+    # Сохраняем сообщение пользователя (текст может быть пустым, если отправлена только картинка)
+    display_text = prompt if prompt else ""
     if uploaded_file:
         display_text += " *(📷 с картинкой)*"
     
     with st.chat_message("user"):
-        st.markdown(display_text)
+        st.markdown(display_text if display_text else "*(Отправлена картинка)*")
     save_message(st.session_state.current_chat, "user", display_text)
 
     # Бот думает
@@ -290,7 +232,6 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
 5. Если пользователь прислал картинку, подробно опиши, что на ней, и ответь на вопрос по ней.
 """
                 
-                # Подключаемся к GigaChat (используем модель, которая видит картинки)
                 with GigaChat(
                     credentials=AUTH_KEY, 
                     scope="GIGACHAT_API_PERS", 
@@ -300,24 +241,27 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                 ) as giga:
                     
                     current_messages = get_messages(st.session_state.current_chat)
+                    # Если текст пустой, передаем хотя бы пробел, чтобы API не ругался
                     api_messages = [{"role": "system", "content": secret_instruction}] + current_messages
                     
                     attachments = []
                     temp_path = None
                     
-                    # Если есть картинка, загружаем ее
                     if uploaded_file:
                         with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
                             tmp.write(uploaded_file.getvalue())
                             temp_path = tmp.name
                         
                         with open(temp_path, "rb") as f:
+                            # ИСПРАВЛЕНИЕ ОШИБКИ: используем id_, а не id
                             uploaded_file_info = giga.upload_file(f)
-                        attachments = [uploaded_file_info.id]
+                            attachments = [uploaded_file_info.id_] 
                     
-                    # Отправляем запрос
+                    # Если есть картинка, но нет текста, добавляем пустую строку для запроса
+                    final_prompt = prompt if prompt else "Опиши эту картинку."
+                    
                     response = giga.chat({
-                        "messages": api_messages,
+                        "messages": api_messages + [{"role": "user", "content": final_prompt}],
                         "attachments": attachments,
                         "max_tokens": 800,       
                         "temperature": 0.7       
@@ -328,11 +272,10 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     st.markdown(answer)
                     save_message(st.session_state.current_chat, "assistant", answer)
                     
-                    # Удаляем временный файл
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
                     
-                    # Перезагружаем, чтобы сбросить картинку из поля загрузки
+                    # Перезагружаем, чтобы сбросить картинку
                     if uploaded_file:
                         st.rerun()
                     
