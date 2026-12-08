@@ -8,23 +8,12 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ЦВЕТ ФОНА */
-        .stApp {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        }
-        
-        /* 2. Убираем белые полосы сверху */
-        [data-testid="stHeader"] {
-            background-color: transparent !important;
-        }
-        
-        /* 3. Текст белый */
+        /* 1. Текст белый (для всего остального сайта) */
         h1, h2, h3, p, span, label {
-            color: #ffffff !important;
             font-family: 'Segoe UI', sans-serif;
         }
         
-        /* 4. Стеклянные пузыри сообщений */
+        /* 2. Стеклянные пузыри сообщений */
         [data-testid="stChatMessage"] {
             background-color: rgba(255, 255, 255, 0.05);
             border-radius: 15px;
@@ -34,13 +23,7 @@ st.markdown("""
             backdrop-filter: blur(10px);
         }
         
-        /* 5. Темная боковая панель */
-        [data-testid="stSidebar"] {
-            background-color: #0b1120; 
-            border-right: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        
-        /* 6. Красивые кнопки */
+        /* 3. Красивые кнопки */
         .stButton>button {
             background: linear-gradient(90deg, #10b981, #059669);
             color: white;
@@ -53,25 +36,25 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* --- 7. МАГИЯ ДЛЯ НИЖНЕЙ ПАНЕЛИ --- */
-        /* Делаем фон вокруг поля ввода прозрачным/темным */
-        [data-testid="stBottom"] {
-            background-color: transparent !important;
-        }
-        [data-testid="stBottom"] > div {
-            background-color: transparent !important;
-        }
+        /* --- 4. НАСТРОЙКА ПОЛЯ ВВОДА (Белое поле, черный текст) --- */
         
-        /* 8. Само поле ввода делаем темно-серым с белым текстом */
-        .stChatInput textarea {
-            background-color: #1e293b !important;
-            color: #ffffff !important;
-            border: 1px solid #334155 !important;
+        /* Делаем фон самого поля белым */
+        [data-testid="stChatInput"] {
+            background-color: #ffffff !important;
+            border: 1px solid #cbd5e1 !important;
             border-radius: 20px !important;
         }
-        /* Убираем белый фон у контейнера ввода */
-        .stChatFloatingInputContainer {
-            background-color: transparent !important;
+
+        /* Делаем текст, который ты печатаешь, ЧЕРНЫМ */
+        [data-testid="stChatInput"] textarea {
+            color: #000000 !important;
+            caret-color: #000000 !important; /* Черный курсор */
+        }
+        
+        /* Делаем подсказку "Спроси что-нибудь..." темно-серой */
+        [data-testid="stChatInput"] textarea::placeholder {
+            color: #64748b !important; 
+            opacity: 1 !important;
         }
     </style>
 """, unsafe_allow_html=True)
