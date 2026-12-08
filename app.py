@@ -100,8 +100,8 @@ st.markdown("""
         /* Приклеиваем загрузчик к низу экрана, слева от поля ввода */
         [data-testid="stFileUploader"] {
             position: fixed;
-            bottom: 17px; /* Высота поля ввода */
-            left: calc(50% - 370px); /* Сдвигаем влево от центра */
+            bottom: 17px; 
+            left: calc(50% - 370px); 
             z-index: 9999;
             width: 45px;
             height: 45px;
@@ -119,30 +119,29 @@ st.markdown("""
             border: none !important;
         }
         
-        /* Прячем абсолютно весь текст и инструкции */
+        /* Прячем текст и инструкции */
         [data-testid="stFileUploaderDropzoneInstructions"],
         [data-testid="stFileUploader"] label,
         [data-testid="stFileUploader"] button span {
             display: none !important;
         }
         
-        /* Стилизуем саму кнопку */
+        /* Сама кнопка: белая, круглая, со скрепкой */
         [data-testid="stFileUploader"] button {
             width: 45px !important;
             height: 45px !important;
             border-radius: 50% !important;
-            background-color: #ffffff !important; /* Белый фон */
+            background-color: #ffffff !important; 
             
-            /* Вставляем чистую SVG-иконку скрепки (без глаз) */
+            /* Вставляем чистую SVG-иконку скрепки */
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
             background-size: 60% !important;
             background-position: center !important;
             background-repeat: no-repeat !important;
             
-            border: 2px solid #fde047 !important; /* Желтая рамка */
+            border: 2px solid #fde047 !important; 
             box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important;
             
-            /* Убираем текст */
             color: transparent !important;
             font-size: 0 !important;
             padding: 0 !important;
@@ -226,6 +225,11 @@ if "current_chat" not in st.session_state:
     else:
         st.session_state.current_chat = all_chats[0]
 
+# Инициализируем память для прикрепленной картинки
+if "attached_image" not in st.session_state:
+    st.session_state.attached_image = None
+if "uploader_key" not in st.session_state:
+    st.session_state.uploader_key = 0
 
 # ==========================================
 # 3. БОКОВАЯ ПАНЕЛЬ (ТОЛЬКО ЧАТЫ)
@@ -284,24 +288,44 @@ for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# Вызываем загрузчик в коде (CSS его передвинет вниз)
-uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+# Загрузчик файлов (выглядит как скрепка внизу)
+uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
-# Поле ввода
+# Если пользователь выбрал файл, сохраняем его в память и показываем превью
+if uploaded_file is not None:
+    st.session_state.attached_image = uploaded_file
+
+# Если картинка прикреплена, показываем её превью и кнопку удаления
+if st.session_state.attached_image is not None:
+    col1, col2 = st.columns([1, 10])
+    with col1:
+        # Показываем маленькую миниатюру
+        st.image(st.session_state.attached_image, width=60)
+    with col2:
+        # Кнопка, чтобы убрать картинку, если передумал
+        if st.button("❌ Убрать картинку", key="remove_img"):
+            st.session_state.attached_image = None
+            st.session_state.uploader_key += 1 # Сбрасываем скрепку
+            st.rerun()
+
+# Поле ввода текста
 prompt = st.chat_input("Спроси что-нибудь...")
 
-# Проверяем, отправил ли пользователь текст ИЛИ картинку
-if prompt or uploaded_file:
+# --- ЛОГИКА ОТПРАВКИ ---
+# Срабатывает ТОЛЬКО когда пользователь нажимает "Отправить" в поле ввода текста!
+if prompt:
     
-    # Автопереименование
+    # Автопереименование чата
     if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
-        new_title = prompt[:20] + "..." if prompt else "Анализ фото"
+        new_title = prompt[:20] + "..." if len(prompt) > 20 else prompt
+        if st.session_state.attached_image:
+             new_title = "Анализ фото"
         rename_chat(st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
-    # Сохраняем сообщение
-    display_text = prompt if prompt else "Вот картинка."
-    if uploaded_file:
+    # Сохраняем сообщение пользователя
+    display_text = prompt
+    if st.session_state.attached_image:
         display_text += " *(📷 с картинкой)*"
     
     with st.chat_message("user"):
@@ -345,19 +369,18 @@ if prompt or uploaded_file:
                     attachments = []
                     temp_path = None
                     
-                    if uploaded_file:
+                    # Если в памяти есть картинка, загружаем её в GigaChat
+                    if st.session_state.attached_image:
                         with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
-                            tmp.write(uploaded_file.getvalue())
+                            tmp.write(st.session_state.attached_image.getvalue())
                             temp_path = tmp.name
                         
                         with open(temp_path, "rb") as f:
                             uploaded_file_info = giga.upload_file(f)
                             attachments = [uploaded_file_info.id_] 
                     
-                    final_prompt = prompt if prompt else "Опиши эту картинку."
-                    
                     response = giga.chat({
-                        "messages": api_messages + [{"role": "user", "content": final_prompt}],
+                        "messages": api_messages + [{"role": "user", "content": prompt}],
                         "attachments": attachments,
                         "max_tokens": 800,       
                         "temperature": 0.7       
@@ -371,8 +394,10 @@ if prompt or uploaded_file:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
                     
-                    if uploaded_file:
-                        st.rerun()
+                    # ОЧИЩАЕМ ПАМЯТЬ: Убираем картинку и сбрасываем скрепку
+                    st.session_state.attached_image = None
+                    st.session_state.uploader_key += 1
+                    st.rerun()
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
