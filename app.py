@@ -67,21 +67,13 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (С автоматическим обновлением!)
+# 2. БАЗА ДАННЫХ (Новое имя файла = чистая база!)
 # ==========================================
+DB_FILE = 'my_chats_v3.db' # <--- НОВОЕ ИМЯ БАЗЫ
+
 def init_db():
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
-    
-    # Проверяем, старая ли это база. Если нет колонки username, удаляем старые таблицы.
-    try:
-        c.execute("SELECT username FROM chats LIMIT 1")
-    except sqlite3.OperationalError:
-        # Если ошибка, значит база старая (до авторизации). Удаляем её таблицы.
-        c.execute("DROP TABLE IF EXISTS chats")
-        c.execute("DROP TABLE IF EXISTS messages")
-    
-    # Создаем новые таблицы
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS chats (username TEXT, name TEXT, PRIMARY KEY (username, name))''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (username TEXT, chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
@@ -89,13 +81,15 @@ def init_db():
     conn.close()
 
 def hash_password(password):
-    return hashlib.sha256(password.encode()).hexdigest()
+    # Убираем лишние пробелы на всякий случай
+    return hashlib.sha256(password.strip().encode()).hexdigest()
 
 def create_user(username, password):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     try:
-        c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username, hash_password(password)))
+        # Сохраняем логин без лишних пробелов
+        c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username.strip(), hash_password(password)))
         conn.commit()
         return True
     except sqlite3.IntegrityError:
@@ -104,9 +98,9 @@ def create_user(username, password):
         conn.close()
 
 def verify_user(username, password):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
-    c.execute("SELECT password FROM users WHERE username = ?", (username,))
+    c.execute("SELECT password FROM users WHERE username = ?", (username.strip(),))
     result = c.fetchone()
     conn.close()
     if result and result[0] == hash_password(password):
@@ -114,7 +108,7 @@ def verify_user(username, password):
     return False
 
 def get_all_chats(username):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT name FROM chats WHERE username = ?", (username,))
     chats = [row[0] for row in c.fetchall()]
@@ -122,14 +116,14 @@ def get_all_chats(username):
     return chats
 
 def create_chat(username, chat_name):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("INSERT OR IGNORE INTO chats (username, name) VALUES (?, ?)", (username, chat_name))
     conn.commit()
     conn.close()
 
 def get_messages(username, chat_name):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT role, content, image_data FROM messages WHERE username = ? AND chat_name = ?", (username, chat_name))
     msgs = [{"role": row[0], "content": row[1], "image_data": row[2]} for row in c.fetchall()]
@@ -137,14 +131,14 @@ def get_messages(username, chat_name):
     return msgs
 
 def save_message(username, chat_name, role, content, image_data=None):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("INSERT INTO messages (username, chat_name, role, content, image_data) VALUES (?, ?, ?, ?, ?)", (username, chat_name, role, content, image_data))
     conn.commit()
     conn.close()
 
 def rename_chat(username, old_name, new_name):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("UPDATE chats SET name = ? WHERE username = ? AND name = ?", (new_name, username, old_name))
     c.execute("UPDATE messages SET chat_name = ? WHERE username = ? AND chat_name = ?", (new_name, username, old_name))
@@ -152,7 +146,7 @@ def rename_chat(username, old_name, new_name):
     conn.close()
 
 def delete_chat_db(username, chat_name):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("DELETE FROM chats WHERE username = ? AND name = ?", (username, chat_name))
     c.execute("DELETE FROM messages WHERE username = ? AND chat_name = ?", (username, chat_name))
@@ -173,7 +167,7 @@ if "username" not in st.session_state:
         login_pass = st.text_input("Пароль", type="password", key="login_pass")
         if st.button("Войти", use_container_width=True):
             if verify_user(login_user, login_pass):
-                st.session_state.username = login_user
+                st.session_state.username = login_user.strip()
                 st.rerun()
             else:
                 st.error("Неверный логин или пароль!")
@@ -182,7 +176,7 @@ if "username" not in st.session_state:
         reg_user = st.text_input("Придумай логин", key="reg_user")
         reg_pass = st.text_input("Придумай пароль", type="password", key="reg_pass")
         if st.button("Зарегистрироваться", use_container_width=True):
-            if len(reg_user) < 3 or len(reg_pass) < 3:
+            if len(reg_user.strip()) < 3 or len(reg_pass.strip()) < 3:
                 st.warning("Логин и пароль должны быть длиннее 3 символов.")
             elif create_user(reg_user, reg_pass):
                 st.success("Аккаунт создан! Теперь перейди на вкладку 'Вход'.")
