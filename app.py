@@ -307,6 +307,9 @@ with st.sidebar:
         chat_names = ["Новый чат"]
         st.session_state.current_chat = "Новый чат"
         
+    if st.session_state.current_chat not in chat_names:
+        st.session_state.current_chat = chat_names[0]
+
     selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
     
     if selected_chat != st.session_state.current_chat:
