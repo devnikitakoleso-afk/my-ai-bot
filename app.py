@@ -93,6 +93,17 @@ st.markdown("""
             color: #64748b !important; 
             opacity: 1 !important;
         }
+        
+        /* Красим кнопку загрузки файла в желтый цвет */
+        [data-testid="stFileUploader"] button {
+            background: #fde047 !important;
+            color: #3b0764 !important;
+            border: none;
+            border-radius: 10px;
+        }
+        [data-testid="stFileUploader"] label {
+            color: #fde047 !important;
+        }
     </style>
 """, unsafe_allow_html=True)
 
@@ -168,16 +179,10 @@ if "current_chat" not in st.session_state:
 
 
 # ==========================================
-# 3. БОКОВАЯ ПАНЕЛЬ (ЧАТЫ И КАРТИНКИ)
+# 3. БОКОВАЯ ПАНЕЛЬ (ТОЛЬКО ЧАТЫ)
 # ==========================================
 with st.sidebar:
     st.header("Мои чаты 💬")
-    
-    # Загрузка картинки
-    uploaded_file = st.file_uploader("Прикрепить картинку 📷:", type=["jpg", "jpeg", "png"])
-    if uploaded_file:
-        st.image(uploaded_file, caption="Готово к отправке", use_container_width=True)
-    st.write("---")
     
     # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
@@ -235,8 +240,14 @@ for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
+# 👇👇👇 БЛОК ЗАГРУЗКИ КАРТИНКИ (ТЕПЕРЬ ВНИЗУ) 👇👇👇
+uploaded_file = st.file_uploader("Прикрепить картинку для анализа 📷:", type=["jpg", "jpeg", "png"])
+if uploaded_file:
+    st.image(uploaded_file, caption="Готово к отправке", width=200)
+# 👆👆👆 ---------------------------------------- 👆👆👆
+
 # Поле ввода
-if prompt := st.chat_input("Спроси что-нибудь или отправь картинку..."):
+if prompt := st.chat_input("Спроси что-нибудь..."):
     
     # Автопереименование
     if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -283,7 +294,7 @@ if prompt := st.chat_input("Спроси что-нибудь или отправ
                 with GigaChat(
                     credentials=AUTH_KEY, 
                     scope="GIGACHAT_API_PERS", 
-                    model="GigaChat-2-Max", # Модель с поддержкой зрения
+                    model="GigaChat-2-Max", 
                     base_url="https://api.giga.chat/v1",
                     verify_ssl_certs=False
                 ) as giga:
