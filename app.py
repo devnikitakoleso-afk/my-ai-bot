@@ -1,25 +1,29 @@
 import streamlit as st
 import sqlite3
+import tempfile
+import os
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
+# ==========================================
+# 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
+# ==========================================
 st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
 
-# --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Смесь розового и фиолетового) */
+        /* Главный фон (смесь розового и фиолетового) */
         .stApp {
             background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
         }
         
-        /* 2. БОКОВАЯ ПАНЕЛЬ (Оставляем темно-фиолетовой) */
+        /* Боковая панель */
         [data-testid="stSidebar"] {
             background-color: #3b0764; 
             border-right: 2px solid #ec4899;
         }
         
-        /* 3. ОСНОВНОЙ ТЕКСТ (Желтый) */
+        /* Текст */
         h1, h2, h3, p, span {
             color: #fde047 !important; 
             font-family: 'Segoe UI', sans-serif;
@@ -33,9 +37,9 @@ st.markdown("""
             color: #fde047 !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Полупрозрачные, чтобы фон было видно) */
+        /* Пузыри сообщений */
         [data-testid="stChatMessage"] {
-            background-color: rgba(59, 7, 100, 0.7); /* Темно-фиолетовый с прозрачностью */
+            background-color: rgba(59, 7, 100, 0.7);
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
@@ -48,7 +52,7 @@ st.markdown("""
             color: #fde047 !important; 
         }
         
-        /* 5. КНОПКИ */
+        /* Кнопки */
         .stButton>button {
             background: linear-gradient(90deg, #ec4899, #9333ea);
             color: white !important;
@@ -61,7 +65,7 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* 6. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ */
+        /* Убираем белые полосы */
         [data-testid="stHeader"] {
             background-color: transparent !important;
         }
@@ -73,7 +77,7 @@ st.markdown("""
             background: transparent !important;
         }
         
-        /* 7. ПОЛЕ ВВОДА (Белое, с желтой рамкой) */
+        /* Поле ввода */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
             border: 2px solid #fde047 !important; 
@@ -92,16 +96,17 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# --- ФУНКЦИИ ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ ---
+# Берем ключ из секретного хранилища Streamlit
+AUTH_KEY = st.secrets["AUTH_KEY"]
+
+# ==========================================
+# 2. БАЗА ДАННЫХ (SQLite)
+# ==========================================
 def init_db():
-    # Подключаемся к файлу базы данных (если его нет, он создастся)
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    # Создаем таблицу для чатов, если ее еще нет
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
-    # Создаем таблицу для сообщений
-    c.execute('''CREATE TABLE IF NOT EXISTS messages 
-                 (chat_name TEXT, role TEXT, content TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT)''')
     conn.commit()
     conn.close()
 
@@ -143,13 +148,16 @@ def rename_chat(old_name, new_name):
     conn.commit()
     conn.close()
 
-# Запускаем создание базы при старте
+def delete_chat_db(chat_name):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("DELETE FROM chats WHERE name = ?", (chat_name,))
+    c.execute("DELETE FROM messages WHERE chat_name = ?", (chat_name,))
+    conn.commit()
+    conn.close()
+
 init_db()
 
-# Берем ключ из секретного хранилища Streamlit
-AUTH_KEY = st.secrets["AUTH_KEY"]
-
-# --- ИНИЦИАЛИЗАЦИЯ ПАМЯТИ ДЛЯ ЧАТОВ ---
 if "current_chat" not in st.session_state:
     all_chats = get_all_chats()
     if not all_chats:
@@ -158,23 +166,30 @@ if "current_chat" not in st.session_state:
     else:
         st.session_state.current_chat = all_chats[0]
 
-# --- БОКОВАЯ ПАНЕЛЬ (УПРАВЛЕНИЕ ЧАТАМИ) ---
+
+# ==========================================
+# 3. БОКОВАЯ ПАНЕЛЬ (ЧАТЫ И КАРТИНКИ)
+# ==========================================
 with st.sidebar:
     st.header("Мои чаты 💬")
+    
+    # Загрузка картинки
+    uploaded_file = st.file_uploader("Прикрепить картинку 📷:", type=["jpg", "jpeg", "png"])
+    if uploaded_file:
+        st.image(uploaded_file, caption="Готово к отправке", use_container_width=True)
+    st.write("---")
     
     # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
         new_chat_name = f"Новый чат {len(get_all_chats()) + 1}"
-        create_chat(new_chat_name) # Сохраняем в базу
+        create_chat(new_chat_name)
         st.session_state.current_chat = new_chat_name 
         st.rerun() 
 
     st.write("---")
     
-    # Получаем список чатов ИЗ БАЗЫ ДАННЫХ
+    # Список чатов
     chat_names = get_all_chats()
-    
-    # Если чатов в базе нет (вдруг удалились), создаем первый
     if not chat_names:
         create_chat("Новый чат")
         chat_names = ["Новый чат"]
@@ -182,54 +197,75 @@ with st.sidebar:
         
     selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
     
-    # Переключение чатов
     if selected_chat != st.session_state.current_chat:
         st.session_state.current_chat = selected_chat
         st.rerun()
 
-    # БЛОК ПЕРЕИМЕНОВАНИЯ (теперь работает через базу)
+    # Переименование
     st.write("---")
-    st.write("✏️ **Переименовать чат:**")
-    
+    st.write("✏️ **Переименовать:**")
     new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
     
     if st.button("Сохранить имя", use_container_width=True):
         if new_name and new_name != st.session_state.current_chat and new_name not in chat_names:
-            # Вызываем функцию переименования из базы
             rename_chat(st.session_state.current_chat, new_name)
             st.session_state.current_chat = new_name
             st.rerun()
 
-# --- ОСНОВНОЙ ЭКРАН ---
+    # Удаление
+    st.write("---")
+    if st.button("🗑️ Удалить этот чат", use_container_width=True):
+        delete_chat_db(st.session_state.current_chat)
+        remaining_chats = get_all_chats()
+        if remaining_chats:
+            st.session_state.current_chat = remaining_chats[0]
+        else:
+            create_chat("Новый чат")
+            st.session_state.current_chat = "Новый чат"
+        st.rerun()
+
+
+# ==========================================
+# 4. ОСНОВНОЙ ЭКРАН И ЛОГИКА
+# ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-# Показываем сообщения текущего чата
+# Показываем сообщения
 for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
 # Поле ввода
-if prompt := st.chat_input("Спроси что-нибудь..."):
+if prompt := st.chat_input("Спроси что-нибудь или отправь картинку..."):
     
-    # Автопереименование чата по первому вопросу (если он еще "Новый чат")
-    if len(st.session_state.chats[st.session_state.current_chat]) == 0 and "Новый чат" in st.session_state.current_chat:
-        new_title = prompt[:25] + "..." if len(prompt) > 25 else prompt
-        old_messages = st.session_state.chats.pop(st.session_state.current_chat)
-        st.session_state.chats[new_title] = old_messages
+    # Автопереименование
+    if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
+        new_title = prompt[:20] + "..." if len(prompt) > 20 else prompt
+        if uploaded_file:
+             new_title = "Анализ картинки"
+        rename_chat(st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
+    # Сохраняем и показываем сообщение пользователя
+    display_text = prompt
+    if uploaded_file:
+        display_text += " *(📷 с картинкой)*"
+    
     with st.chat_message("user"):
-        st.markdown(prompt)
-        save_message(st.session_state.current_chat, "user", prompt)
+        st.markdown(display_text)
+    save_message(st.session_state.current_chat, "user", display_text)
 
+    # Бот думает
     with st.chat_message("assistant"):
-        with st.spinner("Думаю и ищу информацию..."):
+        with st.spinner("ИИ анализирует..."):
             try:
-                search_results = DDGS().text(prompt, max_results=3)
+                # Поиск в интернете (только если есть текст)
                 internet_context = ""
-                if search_results:
-                    for res in search_results:
-                        internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
+                if prompt:
+                    search_results = DDGS().text(prompt, max_results=3)
+                    if search_results:
+                        for res in search_results:
+                            internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
                 secret_instruction = f"""Ты мой личный друг и крутой ИИ-помощник.
 Вот результаты поиска из интернета:
@@ -240,22 +276,38 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
 2. Если вопрос сложный, используй списки. Если простой — отвечай 2-3 предложениями.
 3. Обязательно используй эмодзи.
 4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
-5. В конце ответа предложи, что еще мы можем обсудить.
+5. Если пользователь прислал картинку, подробно опиши, что на ней, и ответь на вопрос по ней.
 """
                 
+                # Подключаемся к GigaChat (используем модель, которая видит картинки)
                 with GigaChat(
                     credentials=AUTH_KEY, 
                     scope="GIGACHAT_API_PERS", 
-                    model="GigaChat-2",
+                    model="GigaChat-2-Max", # Модель с поддержкой зрения
                     base_url="https://api.giga.chat/v1",
                     verify_ssl_certs=False
                 ) as giga:
                     
-                    current_messages = st.session_state.chats[st.session_state.current_chat]
+                    current_messages = get_messages(st.session_state.current_chat)
                     api_messages = [{"role": "system", "content": secret_instruction}] + current_messages
                     
+                    attachments = []
+                    temp_path = None
+                    
+                    # Если есть картинка, загружаем ее
+                    if uploaded_file:
+                        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
+                            tmp.write(uploaded_file.getvalue())
+                            temp_path = tmp.name
+                        
+                        with open(temp_path, "rb") as f:
+                            uploaded_file_info = giga.upload_file(f)
+                        attachments = [uploaded_file_info.id]
+                    
+                    # Отправляем запрос
                     response = giga.chat({
                         "messages": api_messages,
+                        "attachments": attachments,
                         "max_tokens": 800,       
                         "temperature": 0.7       
                     })
@@ -264,6 +316,14 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     
                     st.markdown(answer)
                     save_message(st.session_state.current_chat, "assistant", answer)
+                    
+                    # Удаляем временный файл
+                    if temp_path and os.path.exists(temp_path):
+                        os.remove(temp_path)
+                    
+                    # Перезагружаем, чтобы сбросить картинку из поля загрузки
+                    if uploaded_file:
+                        st.rerun()
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
