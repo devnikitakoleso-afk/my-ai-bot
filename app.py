@@ -67,16 +67,23 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (Теперь с пользователями!)
+# 2. БАЗА ДАННЫХ (С автоматическим обновлением!)
 # ==========================================
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    # Таблица пользователей
+    
+    # Проверяем, старая ли это база. Если нет колонки username, удаляем старые таблицы.
+    try:
+        c.execute("SELECT username FROM chats LIMIT 1")
+    except sqlite3.OperationalError:
+        # Если ошибка, значит база старая (до авторизации). Удаляем её таблицы.
+        c.execute("DROP TABLE IF EXISTS chats")
+        c.execute("DROP TABLE IF EXISTS messages")
+    
+    # Создаем новые таблицы
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
-    # Таблица чатов (привязана к логину)
     c.execute('''CREATE TABLE IF NOT EXISTS chats (username TEXT, name TEXT, PRIMARY KEY (username, name))''')
-    # Таблица сообщений (привязана к логину)
     c.execute('''CREATE TABLE IF NOT EXISTS messages (username TEXT, chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
     conn.commit()
     conn.close()
@@ -181,9 +188,8 @@ if "username" not in st.session_state:
                 st.success("Аккаунт создан! Теперь перейди на вкладку 'Вход'.")
             else:
                 st.error("Этот логин уже занят.")
-    st.stop() # Останавливаем код, пока не войдут
+    st.stop() 
 
-# Если дошли сюда, значит пользователь вошел в систему!
 USER = st.session_state.username
 
 if "current_chat" not in st.session_state:
