@@ -8,20 +8,20 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Светло-фиолетовый) */
+        /* 1. ГЛАВНЫЙ ФОН (Чуть темнее и с розовым оттенком) */
         .stApp {
-            background: #e9d5ff; /* Нежный лавандовый цвет */
+            background: linear-gradient(135deg, #d8b4e2 0%, #cba6d4 100%);
         }
         
         /* 2. БОКОВАЯ ПАНЕЛЬ (Темно-фиолетовая) */
         [data-testid="stSidebar"] {
-            background-color: #4c1d95; /* Глубокий фиолетовый */
-            border-right: 2px solid #7e22ce;
+            background-color: #4c1d95; 
+            border-right: 2px solid #9333ea;
         }
         
-        /* 3. ОСНОВНОЙ ТЕКСТ (Делаем темным для читаемости) */
+        /* 3. ОСНОВНОЙ ТЕКСТ (Темный для читаемости на светлом фоне) */
         h1, h2, h3, p, span {
-            color: #2e1065 !important; /* Темно-фиолетовый */
+            color: #2e1065 !important; 
             font-family: 'Segoe UI', sans-serif;
         }
         
@@ -34,14 +34,14 @@ st.markdown("""
             color: #ffffff !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Белые с фиолетовой рамкой) */
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Белые с легкой тенью) */
         [data-testid="stChatMessage"] {
             background-color: #ffffff;
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
-            border: 1px solid #c084fc;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.05); /* Легкая тень */
+            border: 1px solid #e9d5ff;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
         }
         
         /* Текст внутри пузырей тоже темный */
@@ -50,7 +50,7 @@ st.markdown("""
             color: #1e1e2f !important;
         }
         
-        /* 5. КНОПКИ (Оставляем яркими) */
+        /* 5. КНОПКИ */
         .stButton>button {
             background: linear-gradient(90deg, #9333ea, #7e22ce);
             color: white !important;
@@ -75,10 +75,10 @@ st.markdown("""
             background: transparent !important;
         }
         
-        /* 7. ПОЛЕ ВВОДА (Белое, с черным текстом) */
+        /* 7. ПОЛЕ ВВОДА (Белое, с черным текстом и розовой рамкой) */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
-            border: 2px solid #c084fc !important; /* Фиолетовая рамка */
+            border: 2px solid #d8b4e2 !important; 
             border-radius: 20px !important;
         }
 
