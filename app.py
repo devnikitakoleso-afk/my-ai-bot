@@ -5,13 +5,14 @@ import os
 import uuid
 import io
 import base64
+import hashlib
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-st.set_page_config(page_title="KiberRUS_AIon_Streamlit_project", page_icon="🤖")
+st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
 
 st.markdown("""
     <style>
@@ -66,75 +67,129 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (SQLite) - теперь с картинками!
+# 2. БАЗА ДАННЫХ (Теперь с пользователями!)
 # ==========================================
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
-    # Добавили колонку image_data для хранения картинок в базе
-    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
-    try:
-        c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
-    except sqlite3.OperationalError:
-        pass
+    # Таблица пользователей
+    c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
+    # Таблица чатов (привязана к логину)
+    c.execute('''CREATE TABLE IF NOT EXISTS chats (username TEXT, name TEXT, PRIMARY KEY (username, name))''')
+    # Таблица сообщений (привязана к логину)
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (username TEXT, chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
     conn.commit()
     conn.close()
 
-def get_all_chats():
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def create_user(username, password):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("SELECT name FROM chats")
+    try:
+        c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username, hash_password(password)))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
+
+def verify_user(username, password):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("SELECT password FROM users WHERE username = ?", (username,))
+    result = c.fetchone()
+    conn.close()
+    if result and result[0] == hash_password(password):
+        return True
+    return False
+
+def get_all_chats(username):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("SELECT name FROM chats WHERE username = ?", (username,))
     chats = [row[0] for row in c.fetchall()]
     conn.close()
     return chats
 
-def create_chat(chat_name):
+def create_chat(username, chat_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("INSERT OR IGNORE INTO chats (name) VALUES (?)", (chat_name,))
+    c.execute("INSERT OR IGNORE INTO chats (username, name) VALUES (?, ?)", (username, chat_name))
     conn.commit()
     conn.close()
 
-def get_messages(chat_name):
+def get_messages(username, chat_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("SELECT role, content, image_data FROM messages WHERE chat_name = ?", (chat_name,))
-    msgs = []
-    for row in c.fetchall():
-        msgs.append({"role": row[0], "content": row[1], "image_data": row[2]})
+    c.execute("SELECT role, content, image_data FROM messages WHERE username = ? AND chat_name = ?", (username, chat_name))
+    msgs = [{"role": row[0], "content": row[1], "image_data": row[2]} for row in c.fetchall()]
     conn.close()
     return msgs
 
-def save_message(chat_name, role, content, image_data=None):
+def save_message(username, chat_name, role, content, image_data=None):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("INSERT INTO messages (chat_name, role, content, image_data) VALUES (?, ?, ?, ?)", (chat_name, role, content, image_data))
+    c.execute("INSERT INTO messages (username, chat_name, role, content, image_data) VALUES (?, ?, ?, ?, ?)", (username, chat_name, role, content, image_data))
     conn.commit()
     conn.close()
 
-def rename_chat(old_name, new_name):
+def rename_chat(username, old_name, new_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("UPDATE chats SET name = ? WHERE name = ?", (new_name, old_name))
-    c.execute("UPDATE messages SET chat_name = ? WHERE chat_name = ?", (new_name, old_name))
+    c.execute("UPDATE chats SET name = ? WHERE username = ? AND name = ?", (new_name, username, old_name))
+    c.execute("UPDATE messages SET chat_name = ? WHERE username = ? AND chat_name = ?", (new_name, username, old_name))
     conn.commit()
     conn.close()
 
-def delete_chat_db(chat_name):
+def delete_chat_db(username, chat_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("DELETE FROM chats WHERE name = ?", (chat_name,))
-    c.execute("DELETE FROM messages WHERE chat_name = ?", (chat_name,))
+    c.execute("DELETE FROM chats WHERE username = ? AND name = ?", (username, chat_name))
+    c.execute("DELETE FROM messages WHERE username = ? AND chat_name = ?", (username, chat_name))
     conn.commit()
     conn.close()
 
 init_db()
 
+# ==========================================
+# 3. АВТОРИЗАЦИЯ (Вход и Регистрация)
+# ==========================================
+if "username" not in st.session_state:
+    st.title("Добро пожаловать в AI Никиты 🤖")
+    tab1, tab2 = st.tabs(["🔑 Вход", "📝 Регистрация"])
+    
+    with tab1:
+        login_user = st.text_input("Логин", key="login_user")
+        login_pass = st.text_input("Пароль", type="password", key="login_pass")
+        if st.button("Войти", use_container_width=True):
+            if verify_user(login_user, login_pass):
+                st.session_state.username = login_user
+                st.rerun()
+            else:
+                st.error("Неверный логин или пароль!")
+                
+    with tab2:
+        reg_user = st.text_input("Придумай логин", key="reg_user")
+        reg_pass = st.text_input("Придумай пароль", type="password", key="reg_pass")
+        if st.button("Зарегистрироваться", use_container_width=True):
+            if len(reg_user) < 3 or len(reg_pass) < 3:
+                st.warning("Логин и пароль должны быть длиннее 3 символов.")
+            elif create_user(reg_user, reg_pass):
+                st.success("Аккаунт создан! Теперь перейди на вкладку 'Вход'.")
+            else:
+                st.error("Этот логин уже занят.")
+    st.stop() # Останавливаем код, пока не войдут
+
+# Если дошли сюда, значит пользователь вошел в систему!
+USER = st.session_state.username
+
 if "current_chat" not in st.session_state:
-    all_chats = get_all_chats()
+    all_chats = get_all_chats(USER)
     if not all_chats:
-        create_chat("Новый чат")
+        create_chat(USER, "Новый чат")
         st.session_state.current_chat = "Новый чат"
     else:
         st.session_state.current_chat = all_chats[0]
@@ -146,33 +201,29 @@ if "uploader_key" not in st.session_state:
 
 
 # ==========================================
-# 3. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (Исправлена!)
+# 4. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ
 # ==========================================
 def process_message(prompt, image_file):
-    # Автопереименование
-    if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
+    if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:20] + "..." if prompt else "Фото"
-        rename_chat(st.session_state.current_chat, new_title)
+        rename_chat(USER, st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
-    # Конвертируем картинку в Base64 (чтобы сохранить в БД и показать в чате)
     image_base64 = None
     image_bytes = None
     if image_file:
         image_bytes = image_file.getvalue()
         image_base64 = base64.b64encode(image_bytes).decode('utf-8')
 
-    # Сохраняем и показываем сообщение пользователя
     display_text = prompt if prompt else "Вот картинка."
     
     with st.chat_message("user"):
         st.markdown(display_text)
         if image_base64:
-            st.image(base64.b64decode(image_base64), width=200) # Показываем картинку
+            st.image(base64.b64decode(image_base64), width=200)
             
-    save_message(st.session_state.current_chat, "user", display_text, image_base64)
+    save_message(USER, st.session_state.current_chat, "user", display_text, image_base64)
 
-    # Бот думает
     with st.chat_message("assistant"):
         with st.spinner("ИИ анализирует..."):
             try:
@@ -196,79 +247,62 @@ def process_message(prompt, image_file):
 """
                 
                 with GigaChat(
-                    credentials=AUTH_KEY, 
-                    scope="GIGACHAT_API_PERS", 
-                    model="GigaChat-2-Max", 
-                    base_url="https://api.giga.chat/v1",
-                    verify_ssl_certs=False
+                    credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max", base_url="https://api.giga.chat/v1", verify_ssl_certs=False
                 ) as giga:
                     
-                    current_messages = get_messages(st.session_state.current_chat)
-                    
-                    # Берем историю, ИСКЛЮЧАЯ последнее сообщение (т.к. мы добавим его вручную с картинкой)
+                    current_messages = get_messages(USER, st.session_state.current_chat)
                     api_messages = [{"role": "system", "content": secret_instruction}]
                     for msg in current_messages[:-1]:
                         api_messages.append({"role": msg["role"], "content": msg["content"]})
                     
-                    # Формируем последнее сообщение пользователя
                     final_prompt = prompt if prompt else "Опиши эту картинку."
                     user_message = {"role": "user", "content": final_prompt}
 
-                    # Если есть картинка, загружаем её в GigaChat и прикрепляем ПРЯМО В СООБЩЕНИЕ
                     if image_bytes:
                         file_obj = io.BytesIO(image_bytes)
                         file_obj.name = "image.jpg" 
                         uploaded_file_info = giga.upload_file(file_obj)
-                        # ВАЖНО: attachments передаются внутри сообщения!
                         user_message["attachments"] = [uploaded_file_info.id_] 
                     
                     api_messages.append(user_message)
-                    
-                    # Отправляем запрос
-                    response = giga.chat({
-                        "messages": api_messages,
-                        "max_tokens": 800,       
-                        "temperature": 0.7       
-                    })
-                    
+                    response = giga.chat({"messages": api_messages, "max_tokens": 800, "temperature": 0.7})
                     answer = response.choices[0].message.content
                     
                     st.markdown(answer)
-                    save_message(st.session_state.current_chat, "assistant", answer)
+                    save_message(USER, st.session_state.current_chat, "assistant", answer)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
 
-    # Очищаем скрепку после отправки
     st.session_state.attached_image = None
     st.session_state.uploader_key += 1
     st.rerun()
 
 
 # ==========================================
-# 4. БОКОВАЯ ПАНЕЛЬ
+# 5. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
-
-    # 👇 ТВОЙ ЛОГОТИП И НАЗВАНИЕ 👇
-    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiberRUS AI (KRA)</h1>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Твой личный помощник</p>", unsafe_allow_html=True)
+    st.markdown(f"<h1 style='text-align: center; color: #fde047;'>🤖 AI</h1>", unsafe_allow_html=True)
+    st.markdown(f"<p style='text-align: center;'>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
+    
+    if st.button("🚪 Выйти", use_container_width=True):
+        del st.session_state.username
+        st.rerun()
+        
     st.write("---")
-    # 👆 КОНЕЦ БЛОКА 👆
-
-    st.header("Мои чаты 💬")
-
+    
     if st.button("➕ Создать новый чат", use_container_width=True):
-        new_chat_name = f"Новый чат {len(get_all_chats()) + 1}"
-        create_chat(new_chat_name)
+        new_chat_name = f"Новый чат {len(get_all_chats(USER)) + 1}"
+        create_chat(USER, new_chat_name)
         st.session_state.current_chat = new_chat_name 
         st.rerun() 
 
     st.write("---")
     
-    chat_names = get_all_chats()
+    chat_names = get_all_chats(USER)
     if not chat_names:
-        create_chat("Новый чат")
+        create_chat(USER, "Новый чат")
         chat_names = ["Новый чат"]
         st.session_state.current_chat = "Новый чат"
         
@@ -284,41 +318,38 @@ with st.sidebar:
     
     if st.button("Сохранить имя", use_container_width=True):
         if new_name and new_name != st.session_state.current_chat and new_name not in chat_names:
-            rename_chat(st.session_state.current_chat, new_name)
+            rename_chat(USER, st.session_state.current_chat, new_name)
             st.session_state.current_chat = new_name
             st.rerun()
 
     st.write("---")
     if st.button("🗑️ Удалить этот чат", use_container_width=True):
-        delete_chat_db(st.session_state.current_chat)
-        remaining_chats = get_all_chats()
+        delete_chat_db(USER, st.session_state.current_chat)
+        remaining_chats = get_all_chats(USER)
         if remaining_chats:
             st.session_state.current_chat = remaining_chats[0]
         else:
-            create_chat("Новый чат")
+            create_chat(USER, "Новый чат")
             st.session_state.current_chat = "Новый чат"
         st.rerun()
 
 
 # ==========================================
-# 5. ОСНОВНОЙ ЭКРАН
+# 6. ОСНОВНОЙ ЭКРАН
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-# Показываем историю
-for msg in get_messages(st.session_state.current_chat):
+for msg in get_messages(USER, st.session_state.current_chat):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg.get("image_data"):
             st.image(base64.b64decode(msg["image_data"]), width=200)
 
-# Скрепка
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
 if uploaded_file is not None:
     st.session_state.attached_image = uploaded_file
 
-# Если картинка прикреплена, показываем её и кнопку отправки
 if st.session_state.attached_image is not None:
     col1, col2 = st.columns([1, 5])
     with col1:
@@ -328,6 +359,5 @@ if st.session_state.attached_image is not None:
         if st.button("📤 Отправить фото"):
             process_message("", st.session_state.attached_image)
 
-# Поле ввода текста
 if prompt := st.chat_input("Спроси что-нибудь..."):
     process_message(prompt, st.session_state.attached_image)
