@@ -1,17 +1,75 @@
 import streamlit as st
+import sqlite3
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
 st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
 
+# --- ФУНКЦИИ ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ ---
+def init_db():
+    # Подключаемся к файлу базы данных (если его нет, он создастся)
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    # Создаем таблицу для чатов, если ее еще нет
+    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
+    # Создаем таблицу для сообщений
+    c.execute('''CREATE TABLE IF NOT EXISTS messages 
+                 (chat_name TEXT, role TEXT, content TEXT)''')
+    conn.commit()
+    conn.close()
+
+def get_all_chats():
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("SELECT name FROM chats")
+    chats = [row[0] for row in c.fetchall()]
+    conn.close()
+    return chats
+
+def create_chat(chat_name):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("INSERT OR IGNORE INTO chats (name) VALUES (?)", (chat_name,))
+    conn.commit()
+    conn.close()
+
+def get_messages(chat_name):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("SELECT role, content FROM messages WHERE chat_name = ?", (chat_name,))
+    msgs = [{"role": row[0], "content": row[1]} for row in c.fetchall()]
+    conn.close()
+    return msgs
+
+def save_message(chat_name, role, content):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("INSERT INTO messages (chat_name, role, content) VALUES (?, ?, ?)", (chat_name, role, content))
+    conn.commit()
+    conn.close()
+
+def rename_chat(old_name, new_name):
+    conn = sqlite3.connect('my_chats.db')
+    c = conn.cursor()
+    c.execute("UPDATE chats SET name = ? WHERE name = ?", (new_name, old_name))
+    c.execute("UPDATE messages SET chat_name = ? WHERE chat_name = ?", (new_name, old_name))
+    conn.commit()
+    conn.close()
+
+# Запускаем создание базы при старте
+init_db()
+
 # Берем ключ из секретного хранилища Streamlit
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # --- ИНИЦИАЛИЗАЦИЯ ПАМЯТИ ДЛЯ ЧАТОВ ---
-if "chats" not in st.session_state:
-    st.session_state.chats = {"Новый чат": []}
 if "current_chat" not in st.session_state:
-    st.session_state.current_chat = "Новый чат"
+    all_chats = get_all_chats()
+    if not all_chats:
+        create_chat("Новый чат")
+        st.session_state.current_chat = "Новый чат"
+    else:
+        st.session_state.current_chat = all_chats[0]
 
 # --- БОКОВАЯ ПАНЕЛЬ (УПРАВЛЕНИЕ ЧАТАМИ) ---
 with st.sidebar:
@@ -19,15 +77,22 @@ with st.sidebar:
     
     # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
-        new_chat_name = f"Новый чат {len(st.session_state.chats) + 1}"
-        st.session_state.chats[new_chat_name] = []
+        new_chat_name = f"Новый чат {len(get_all_chats()) + 1}"
+        create_chat(new_chat_name) # Сохраняем в базу
         st.session_state.current_chat = new_chat_name 
         st.rerun() 
 
     st.write("---")
     
-    # Список всех существующих чатов
-    chat_names = list(st.session_state.chats.keys())
+    # Получаем список чатов ИЗ БАЗЫ ДАННЫХ
+    chat_names = get_all_chats()
+    
+    # Если чатов в базе нет (вдруг удалились), создаем первый
+    if not chat_names:
+        create_chat("Новый чат")
+        chat_names = ["Новый чат"]
+        st.session_state.current_chat = "Новый чат"
+        
     selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
     
     # Переключение чатов
@@ -35,28 +100,24 @@ with st.sidebar:
         st.session_state.current_chat = selected_chat
         st.rerun()
 
-    # 👇👇👇 БЛОК ПЕРЕИМЕНОВАНИЯ ЧАТА 👇👇👇
+    # БЛОК ПЕРЕИМЕНОВАНИЯ (теперь работает через базу)
     st.write("---")
     st.write("✏️ **Переименовать чат:**")
     
-    # Поле для ввода нового имени (по умолчанию там текущее имя)
     new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
     
     if st.button("Сохранить имя", use_container_width=True):
-        # Проверяем, что имя не пустое и такого еще нет
-        if new_name and new_name != st.session_state.current_chat and new_name not in st.session_state.chats:
-            # Забираем старые сообщения и переносим в новое имя
-            old_messages = st.session_state.chats.pop(st.session_state.current_chat)
-            st.session_state.chats[new_name] = old_messages
+        if new_name and new_name != st.session_state.current_chat and new_name not in chat_names:
+            # Вызываем функцию переименования из базы
+            rename_chat(st.session_state.current_chat, new_name)
             st.session_state.current_chat = new_name
             st.rerun()
-    # 👆👆👆 КОНЕЦ БЛОКА ПЕРЕИМЕНОВАНИЯ 👆👆👆
 
 # --- ОСНОВНОЙ ЭКРАН ---
 st.title(f"💬 {st.session_state.current_chat}")
 
 # Показываем сообщения текущего чата
-for message in st.session_state.chats[st.session_state.current_chat]:
+for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
@@ -72,7 +133,7 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
 
     with st.chat_message("user"):
         st.markdown(prompt)
-    st.session_state.chats[st.session_state.current_chat].append({"role": "user", "content": prompt})
+        save_message(st.session_state.current_chat, "user", prompt)
 
     with st.chat_message("assistant"):
         with st.spinner("Думаю и ищу информацию..."):
@@ -115,7 +176,7 @@ if prompt := st.chat_input("Спроси что-нибудь..."):
                     answer = response.choices[0].message.content
                     
                     st.markdown(answer)
-                    st.session_state.chats[st.session_state.current_chat].append({"role": "assistant", "content": answer})
+                        save_message(st.session_state.current_chat, "assistant", answer)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
