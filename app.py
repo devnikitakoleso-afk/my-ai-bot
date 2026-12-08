@@ -8,51 +8,51 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Чуть темнее и с розовым оттенком) */
+        /* 1. ГЛАВНЫЙ ФОН (Темный, с глубоким розово-пурпурным оттенком) */
         .stApp {
-            background: linear-gradient(135deg, #d8b4e2 0%, #cba6d4 100%);
+            background: linear-gradient(135deg, #3d0a30 0%, #1e0518 100%);
         }
         
-        /* 2. БОКОВАЯ ПАНЕЛЬ (Темно-фиолетовая) */
+        /* 2. БОКОВАЯ ПАНЕЛЬ (Очень темная, чтобы не сливаться с фоном) */
         [data-testid="stSidebar"] {
-            background-color: #4c1d95; 
-            border-right: 2px solid #9333ea;
+            background-color: #2b0318; 
+            border-right: 2px solid #ec4899; /* Яркая розовая рамка */
         }
         
-        /* 3. ОСНОВНОЙ ТЕКСТ (Темный для читаемости на светлом фоне) */
+        /* 3. ОСНОВНОЙ ТЕКСТ (Желтый) */
         h1, h2, h3, p, span {
-            color: #2e1065 !important; 
+            color: #fde047 !important; /* Яркий желтый */
             font-family: 'Segoe UI', sans-serif;
         }
         
-        /* НО текст в боковой панели делаем белым */
+        /* Текст в боковой панели тоже желтый */
         [data-testid="stSidebar"] h1, 
         [data-testid="stSidebar"] h2, 
         [data-testid="stSidebar"] p, 
         [data-testid="stSidebar"] span, 
         [data-testid="stSidebar"] label {
-            color: #ffffff !important;
+            color: #fde047 !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Белые с легкой тенью) */
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Темные, полупрозрачные с розовой рамкой) */
         [data-testid="stChatMessage"] {
-            background-color: #ffffff;
+            background-color: rgba(61, 10, 48, 0.6); /* Темный фон */
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
-            border: 1px solid #e9d5ff;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
+            border: 1px solid #ec4899;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3); 
         }
         
-        /* Текст внутри пузырей тоже темный */
+        /* Текст внутри пузырей */
         [data-testid="stChatMessage"] p, 
         [data-testid="stChatMessage"] span {
-            color: #1e1e2f !important;
+            color: #fde047 !important; 
         }
         
-        /* 5. КНОПКИ */
+        /* 5. КНОПКИ (Яркие, розово-фиолетовые) */
         .stButton>button {
-            background: linear-gradient(90deg, #9333ea, #7e22ce);
+            background: linear-gradient(90deg, #ec4899, #9333ea);
             color: white !important;
             border-radius: 12px;
             border: none;
@@ -75,13 +75,14 @@ st.markdown("""
             background: transparent !important;
         }
         
-        /* 7. ПОЛЕ ВВОДА (Белое, с черным текстом и розовой рамкой) */
+        /* 7. ПОЛЕ ВВОДА (Оставляем белым, как ты просил, с желтой рамкой) */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
-            border: 2px solid #d8b4e2 !important; 
+            border: 2px solid #fde047 !important; /* Желтая рамка */
             border-radius: 20px !important;
         }
 
+        /* Текст внутри поля ввода - черный */
         [data-testid="stChatInput"] textarea {
             color: #000000 !important;
             caret-color: #000000 !important;
@@ -93,7 +94,6 @@ st.markdown("""
         }
     </style>
 """, unsafe_allow_html=True)
-
 # --- ФУНКЦИИ ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ ---
 def init_db():
     # Подключаемся к файлу базы данных (если его нет, он создастся)
