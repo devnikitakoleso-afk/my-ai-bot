@@ -8,18 +8,26 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. Делаем темный градиентный фон */
+        /* 1. ЦВЕТ ФОНА (можешь менять эти коды) */
         .stApp {
-            background: linear-gradient(135deg, #1e1e2f 0%, #2a2a40 100%);
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
         }
         
-        /* 2. Красим текст в белый цвет */
+        /* 2. Убираем белые полосы сверху и снизу */
+        [data-testid="stHeader"] {
+            background-color: transparent !important;
+        }
+        [data-testid="stBottom"] {
+            background-color: transparent !important;
+        }
+        
+        /* 3. Текст белый */
         h1, h2, h3, p, span, label {
             color: #ffffff !important;
             font-family: 'Segoe UI', sans-serif;
         }
         
-        /* 3. Стили для пузырей с сообщениями (стеклянный эффект) */
+        /* 4. Стеклянные пузыри сообщений */
         [data-testid="stChatMessage"] {
             background-color: rgba(255, 255, 255, 0.05);
             border-radius: 15px;
@@ -29,15 +37,15 @@ st.markdown("""
             backdrop-filter: blur(10px);
         }
         
-        /* 4. Делаем боковую панель темнее */
+        /* 5. Темная боковая панель */
         [data-testid="stSidebar"] {
-            background-color: #151524;
+            background-color: #0b1120; 
             border-right: 1px solid rgba(255, 255, 255, 0.1);
         }
         
-        /* 5. Красивые кнопки */
+        /* 6. Красивые кнопки (зеленые) */
         .stButton>button {
-            background: linear-gradient(90deg, #4CAF50, #2E8B57);
+            background: linear-gradient(90deg, #10b981, #059669);
             color: white;
             border-radius: 12px;
             border: none;
@@ -48,9 +56,11 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* 6. Красивое поле ввода */
-        .stChatInput {
-            border-radius: 20px;
+        /* 7. Поле ввода внизу (делаем его темным) */
+        .stChatInput textarea {
+            background-color: rgba(255, 255, 255, 0.1) !important;
+            color: white !important;
+            border-radius: 20px !important;
         }
     </style>
 """, unsafe_allow_html=True)
