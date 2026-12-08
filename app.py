@@ -8,35 +8,52 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ВОЗВРАЩАЕМ ТЕМНЫЙ ФОН */
+        /* 1. ГЛАВНЫЙ ФОН (Светло-фиолетовый) */
         .stApp {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        }
-        [data-testid="stSidebar"] {
-            background-color: #0b1120; 
-            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            background: #e9d5ff; /* Нежный лавандовый цвет */
         }
         
-        /* 2. ДЕЛАЕМ ТЕКСТ САЙТА БЕЛЫМ */
-        h1, h2, h3, p, span, label {
-            color: #ffffff !important;
+        /* 2. БОКОВАЯ ПАНЕЛЬ (Темно-фиолетовая) */
+        [data-testid="stSidebar"] {
+            background-color: #4c1d95; /* Глубокий фиолетовый */
+            border-right: 2px solid #7e22ce;
+        }
+        
+        /* 3. ОСНОВНОЙ ТЕКСТ (Делаем темным для читаемости) */
+        h1, h2, h3, p, span {
+            color: #2e1065 !important; /* Темно-фиолетовый */
             font-family: 'Segoe UI', sans-serif;
         }
         
-        /* 3. Стеклянные пузыри сообщений */
+        /* НО текст в боковой панели делаем белым */
+        [data-testid="stSidebar"] h1, 
+        [data-testid="stSidebar"] h2, 
+        [data-testid="stSidebar"] p, 
+        [data-testid="stSidebar"] span, 
+        [data-testid="stSidebar"] label {
+            color: #ffffff !important;
+        }
+        
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Белые с фиолетовой рамкой) */
         [data-testid="stChatMessage"] {
-            background-color: rgba(255, 255, 255, 0.05);
+            background-color: #ffffff;
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
+            border: 1px solid #c084fc;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05); /* Легкая тень */
         }
         
-        /* 4. Красивые кнопки */
+        /* Текст внутри пузырей тоже темный */
+        [data-testid="stChatMessage"] p, 
+        [data-testid="stChatMessage"] span {
+            color: #1e1e2f !important;
+        }
+        
+        /* 5. КНОПКИ (Оставляем яркими) */
         .stButton>button {
-            background: linear-gradient(90deg, #10b981, #059669);
-            color: white;
+            background: linear-gradient(90deg, #9333ea, #7e22ce);
+            color: white !important;
             border-radius: 12px;
             border: none;
             font-weight: bold;
@@ -46,12 +63,10 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* --- 5. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ СВЕРХУ И СНИЗУ --- */
+        /* 6. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ */
         [data-testid="stHeader"] {
             background-color: transparent !important;
         }
-        
-        /* Уничтожаем белый фон у нижней панели */
         [data-testid="stBottom"], 
         [data-testid="stBottom"] > div,
         [data-testid="stBottomBlockContainer"],
@@ -60,21 +75,18 @@ st.markdown("""
             background: transparent !important;
         }
         
-        /* --- 6. НАСТРОЙКА ПОЛЯ ВВОДА (Белое поле, черный текст) --- */
-        /* Само поле делаем белым */
+        /* 7. ПОЛЕ ВВОДА (Белое, с черным текстом) */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
-            border: 1px solid #cbd5e1 !important;
+            border: 2px solid #c084fc !important; /* Фиолетовая рамка */
             border-radius: 20px !important;
         }
 
-        /* Текст внутри поля — черный */
         [data-testid="stChatInput"] textarea {
             color: #000000 !important;
             caret-color: #000000 !important;
         }
         
-        /* Подсказка "Спроси что-нибудь..." — темно-серая */
         [data-testid="stChatInput"] textarea::placeholder {
             color: #64748b !important; 
             opacity: 1 !important;
