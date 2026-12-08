@@ -8,15 +8,15 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 # --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Темный, с глубоким розово-пурпурным оттенком) */
+        /* 1. ГЛАВНЫЙ ФОН (Светлее, фиолетовый с розовым отливом) */
         .stApp {
-            background: linear-gradient(135deg, #3d0a30 0%, #1e0518 100%);
+            background: linear-gradient(135deg, #7b2cbf 0%, #4c1d95 100%);
         }
         
-        /* 2. БОКОВАЯ ПАНЕЛЬ (Возвращаем насыщенный темно-фиолетовый) */
+        /* 2. БОКОВАЯ ПАНЕЛЬ (Оставляем темно-фиолетовой, как ты просил) */
         [data-testid="stSidebar"] {
-            background-color: #4c1d95; 
-            border-right: 2px solid #ec4899; /* Яркая розовая рамка */
+            background-color: #3b0764; 
+            border-right: 2px solid #ec4899;
         }
         
         /* 3. ОСНОВНОЙ ТЕКСТ (Желтый) */
@@ -25,7 +25,6 @@ st.markdown("""
             font-family: 'Segoe UI', sans-serif;
         }
         
-        /* Текст в боковой панели тоже желтый */
         [data-testid="stSidebar"] h1, 
         [data-testid="stSidebar"] h2, 
         [data-testid="stSidebar"] p, 
@@ -34,14 +33,14 @@ st.markdown("""
             color: #fde047 !important;
         }
         
-        /* 4. ПУЗЫРИ СООБЩЕНИЙ */
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ (Сделали их чуть темнее фона для контраста) */
         [data-testid="stChatMessage"] {
-            background-color: rgba(61, 10, 48, 0.6); 
+            background-color: rgba(59, 7, 100, 0.6); /* Полупрозрачный темно-фиолетовый */
             border-radius: 15px;
             padding: 15px;
             margin-bottom: 10px;
             border: 1px solid #ec4899;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3); 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
         }
         
         [data-testid="stChatMessage"] p, 
