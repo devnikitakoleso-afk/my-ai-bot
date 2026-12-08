@@ -2,6 +2,7 @@ import streamlit as st
 import sqlite3
 import tempfile
 import os
+import uuid
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -94,10 +95,7 @@ st.markdown("""
             opacity: 1 !important;
         }
 
-        /* ==========================================
-           8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ
-           ========================================== */
-        /* Приклеиваем загрузчик к низу экрана, слева от поля ввода */
+        /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ */
         [data-testid="stFileUploader"] {
             position: fixed;
             bottom: 17px; 
@@ -111,7 +109,6 @@ st.markdown("""
             padding: 0 !important;
         }
         
-        /* Прячем стандартную зону загрузки */
         [data-testid="stFileUploaderDropzone"] {
             min-height: 45px !important;
             padding: 0 !important;
@@ -119,29 +116,23 @@ st.markdown("""
             border: none !important;
         }
         
-        /* Прячем текст и инструкции */
         [data-testid="stFileUploaderDropzoneInstructions"],
         [data-testid="stFileUploader"] label,
         [data-testid="stFileUploader"] button span {
             display: none !important;
         }
         
-        /* Сама кнопка: белая, круглая, со скрепкой */
         [data-testid="stFileUploader"] button {
             width: 45px !important;
             height: 45px !important;
             border-radius: 50% !important;
             background-color: #ffffff !important; 
-            
-            /* Вставляем чистую SVG-иконку скрепки */
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
             background-size: 60% !important;
             background-position: center !important;
             background-repeat: no-repeat !important;
-            
             border: 2px solid #fde047 !important; 
             box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important;
-            
             color: transparent !important;
             font-size: 0 !important;
             padding: 0 !important;
@@ -155,8 +146,11 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# Берем ключ из секретного хранилища Streamlit
 AUTH_KEY = st.secrets["AUTH_KEY"]
+
+# Создаем папку для картинок, чтобы они не пропадали из чата
+if not os.path.exists("images"):
+    os.makedirs("images")
 
 # ==========================================
 # 2. БАЗА ДАННЫХ (SQLite)
@@ -165,7 +159,12 @@ def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_path TEXT)''')
+    # Добавляем колонку image_path, если база старая
+    try:
+        c.execute("ALTER TABLE messages ADD COLUMN image_path TEXT")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     conn.close()
 
@@ -187,15 +186,17 @@ def create_chat(chat_name):
 def get_messages(chat_name):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("SELECT role, content FROM messages WHERE chat_name = ?", (chat_name,))
-    msgs = [{"role": row[0], "content": row[1]} for row in c.fetchall()]
+    c.execute("SELECT role, content, image_path FROM messages WHERE chat_name = ?", (chat_name,))
+    msgs = []
+    for row in c.fetchall():
+        msgs.append({"role": row[0], "content": row[1], "image_path": row[2]})
     conn.close()
     return msgs
 
-def save_message(chat_name, role, content):
+def save_message(chat_name, role, content, image_path=None):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("INSERT INTO messages (chat_name, role, content) VALUES (?, ?, ?)", (chat_name, role, content))
+    c.execute("INSERT INTO messages (chat_name, role, content, image_path) VALUES (?, ?, ?, ?)", (chat_name, role, content, image_path))
     conn.commit()
     conn.close()
 
@@ -225,14 +226,105 @@ if "current_chat" not in st.session_state:
     else:
         st.session_state.current_chat = all_chats[0]
 
-# Инициализируем память для прикрепленной картинки
 if "attached_image" not in st.session_state:
     st.session_state.attached_image = None
 if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
+
 # ==========================================
-# 3. БОКОВАЯ ПАНЕЛЬ (ТОЛЬКО ЧАТЫ)
+# 3. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (новая)
+# ==========================================
+def process_message(prompt, image_file):
+    # Автопереименование
+    if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
+        new_title = prompt[:20] + "..." if prompt else "Фото"
+        rename_chat(st.session_state.current_chat, new_title)
+        st.session_state.current_chat = new_title
+
+    # Сохраняем картинку на диск (чтобы она отображалась в чате)
+    saved_image_path = None
+    if image_file:
+        saved_image_path = f"images/{uuid.uuid4()}.jpg"
+        with open(saved_image_path, "wb") as f:
+            f.write(image_file.getvalue())
+
+    # Сохраняем и показываем сообщение пользователя
+    display_text = prompt if prompt else "Вот картинка."
+    
+    with st.chat_message("user"):
+        st.markdown(display_text)
+        if saved_image_path:
+            st.image(saved_image_path, width=200) # Показываем картинку в чате
+            
+    save_message(st.session_state.current_chat, "user", display_text, saved_image_path)
+
+    # Бот думает
+    with st.chat_message("assistant"):
+        with st.spinner("ИИ анализирует..."):
+            try:
+                internet_context = ""
+                if prompt:
+                    search_results = DDGS().text(prompt, max_results=3)
+                    if search_results:
+                        for res in search_results:
+                            internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
+
+                secret_instruction = f"""Ты мой личный друг и крутой ИИ-помощник.
+Вот результаты поиска из интернета:
+{internet_context}
+
+Твои правила:
+1. Общайся живо, дружелюбно и по делу.
+2. Если вопрос сложный, используй списки. Если простой — отвечай 2-3 предложениями.
+3. Обязательно используй эмодзи.
+4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
+5. Если пользователь прислал картинку, подробно опиши, что на ней, и ответь на вопрос по ней.
+"""
+                
+                with GigaChat(
+                    credentials=AUTH_KEY, 
+                    scope="GIGACHAT_API_PERS", 
+                    model="GigaChat-2-Max", 
+                    base_url="https://api.giga.chat/v1",
+                    verify_ssl_certs=False
+                ) as giga:
+                    
+                    current_messages = get_messages(st.session_state.current_chat)
+                    # Берем только текст для истории (без путей к файлам)
+                    api_messages = [{"role": "system", "content": secret_instruction}] + [{"role": m["role"], "content": m["content"]} for m in current_messages]
+                    
+                    attachments = []
+                    if saved_image_path:
+                        with open(saved_image_path, "rb") as f:
+                            uploaded_file_info = giga.upload_file(f)
+                            attachments = [uploaded_file_info.id_] 
+                    
+                    final_prompt = prompt if prompt else "Опиши эту картинку."
+                    
+                    response = giga.chat({
+                        "messages": api_messages + [{"role": "user", "content": final_prompt}],
+                        "attachments": attachments,
+                        "max_tokens": 800,       
+                        "temperature": 0.7       
+                    })
+                    
+                    answer = response.choices[0].message.content
+                    
+                    st.markdown(answer)
+                    save_message(st.session_state.current_chat, "assistant", answer)
+                    
+            except Exception as e:
+                st.error(f"Ошибка: {e}")
+
+    # Очищаем память после отправки
+    st.session_state.attached_image = None
+    st.session_state.uploader_key += 1
+    st.rerun()
+
+
+# ==========================================
+# 4. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
     st.header("Мои чаты 💬")
@@ -280,124 +372,33 @@ with st.sidebar:
 
 
 # ==========================================
-# 4. ОСНОВНОЙ ЭКРАН И ЛОГИКА
+# 5. ОСНОВНОЙ ЭКРАН
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-for message in get_messages(st.session_state.current_chat):
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+# Показываем историю
+for msg in get_messages(st.session_state.current_chat):
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+        if msg.get("image_path") and os.path.exists(msg["image_path"]):
+            st.image(msg["image_path"], width=200)
 
-# Загрузчик файлов (выглядит как скрепка внизу)
+# Скрепка
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
-# Если пользователь выбрал файл, сохраняем его в память и показываем превью
 if uploaded_file is not None:
     st.session_state.attached_image = uploaded_file
 
-# Если картинка прикреплена, показываем её превью и кнопку удаления
+# Если картинка прикреплена, показываем её и кнопку отправки
 if st.session_state.attached_image is not None:
-    col1, col2 = st.columns([1, 10])
+    col1, col2 = st.columns([1, 5])
     with col1:
-        # Показываем маленькую миниатюру
-        st.image(st.session_state.attached_image, width=60)
+        st.image(st.session_state.attached_image, width=100)
     with col2:
-        # Кнопка, чтобы убрать картинку, если передумал
-        if st.button("❌ Убрать картинку", key="remove_img"):
-            st.session_state.attached_image = None
-            st.session_state.uploader_key += 1 # Сбрасываем скрепку
-            st.rerun()
+        st.write("Картинка прикреплена")
+        if st.button("📤 Отправить фото"):
+            process_message("", st.session_state.attached_image)
 
 # Поле ввода текста
-prompt = st.chat_input("Спроси что-нибудь...")
-
-# --- ЛОГИКА ОТПРАВКИ ---
-# Срабатывает ТОЛЬКО когда пользователь нажимает "Отправить" в поле ввода текста!
-if prompt:
-    
-    # Автопереименование чата
-    if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
-        new_title = prompt[:20] + "..." if len(prompt) > 20 else prompt
-        if st.session_state.attached_image:
-             new_title = "Анализ фото"
-        rename_chat(st.session_state.current_chat, new_title)
-        st.session_state.current_chat = new_title
-
-    # Сохраняем сообщение пользователя
-    display_text = prompt
-    if st.session_state.attached_image:
-        display_text += " *(📷 с картинкой)*"
-    
-    with st.chat_message("user"):
-        st.markdown(display_text)
-    save_message(st.session_state.current_chat, "user", display_text)
-
-    # Бот думает
-    with st.chat_message("assistant"):
-        with st.spinner("ИИ анализирует..."):
-            try:
-                internet_context = ""
-                if prompt:
-                    search_results = DDGS().text(prompt, max_results=3)
-                    if search_results:
-                        for res in search_results:
-                            internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
-
-                secret_instruction = f"""Ты мой личный друг и крутой ИИ-помощник.
-Вот результаты поиска из интернета:
-{internet_context}
-
-Твои правила:
-1. Общайся живо, дружелюбно и по делу.
-2. Если вопрос сложный, используй списки. Если простой — отвечай 2-3 предложениями.
-3. Обязательно используй эмодзи.
-4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
-5. Если пользователь прислал картинку, подробно опиши, что на ней, и ответь на вопрос по ней.
-"""
-                
-                with GigaChat(
-                    credentials=AUTH_KEY, 
-                    scope="GIGACHAT_API_PERS", 
-                    model="GigaChat-2-Max", 
-                    base_url="https://api.giga.chat/v1",
-                    verify_ssl_certs=False
-                ) as giga:
-                    
-                    current_messages = get_messages(st.session_state.current_chat)
-                    api_messages = [{"role": "system", "content": secret_instruction}] + current_messages
-                    
-                    attachments = []
-                    temp_path = None
-                    
-                    # Если в памяти есть картинка, загружаем её в GigaChat
-                    if st.session_state.attached_image:
-                        with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
-                            tmp.write(st.session_state.attached_image.getvalue())
-                            temp_path = tmp.name
-                        
-                        with open(temp_path, "rb") as f:
-                            uploaded_file_info = giga.upload_file(f)
-                            attachments = [uploaded_file_info.id_] 
-                    
-                    response = giga.chat({
-                        "messages": api_messages + [{"role": "user", "content": prompt}],
-                        "attachments": attachments,
-                        "max_tokens": 800,       
-                        "temperature": 0.7       
-                    })
-                    
-                    answer = response.choices[0].message.content
-                    
-                    st.markdown(answer)
-                    save_message(st.session_state.current_chat, "assistant", answer)
-                    
-                    if temp_path and os.path.exists(temp_path):
-                        os.remove(temp_path)
-                    
-                    # ОЧИЩАЕМ ПАМЯТЬ: Убираем картинку и сбрасываем скрепку
-                    st.session_state.attached_image = None
-                    st.session_state.uploader_key += 1
-                    st.rerun()
-                    
-            except Exception as e:
-                st.error(f"Ошибка: {e}")
+if prompt := st.chat_input("Спроси что-нибудь..."):
+    process_message(prompt, st.session_state.attached_image)
