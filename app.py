@@ -12,7 +12,7 @@ from duckduckgo_search import DDGS
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
+st.set_page_config(page_title="KiderRUS-AI (KRA)", page_icon="🤖")
 
 st.markdown("""
     <style>
@@ -69,7 +69,7 @@ AUTH_KEY = st.secrets["AUTH_KEY"]
 # ==========================================
 # 2. БАЗА ДАННЫХ (ПОЛНЫЙ СБРОС - v8)
 # ==========================================
-DB_FILE = 'my_chats_v8.db' # <--- АБСОЛЮТНО НОВАЯ БАЗА
+DB_FILE = 'my_chats_v8.db' 
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
@@ -157,7 +157,8 @@ init_db()
 # 3. АВТОРИЗАЦИЯ
 # ==========================================
 if "username" not in st.session_state:
-    st.title("Добро пожаловать в KiderRUS-AI(KRA) 🤖")
+    # ИЗМЕНЕНО НАЗВАНИЕ ЗДЕСЬ
+    st.title("Добро пожаловать в KiderRUS-AI (KRA) 🤖")
     
     tab1, tab2 = st.tabs(["🔑 Вход", "📝 Регистрация"])
     
@@ -224,7 +225,7 @@ def process_message(prompt, image_file):
     save_message(USER, st.session_state.current_chat, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("ИИ анализирует..."):
+        with st.spinner("KRA думает..."):
             try:
                 internet_context = ""
                 if prompt:
@@ -233,7 +234,7 @@ def process_message(prompt, image_file):
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты мой личный друг и крутой ИИ-помощник.
+                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и крутой ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -282,8 +283,9 @@ def process_message(prompt, image_file):
 # 5. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
-    st.markdown(f"<h1 style='text-align: center; color: #fde047;'>🤖 KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
-    st.markdown(f"<p style='text-align: center;'>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
+    # ИЗМЕНЕНО НАЗВАНИЕ ЗДЕСЬ
+    st.markdown(f"<h2 style='text-align: center; color: #fde047; margin-bottom: 0;'>🤖 KiderRUS-AI</h2>", unsafe_allow_html=True)
+    st.markdown(f"<p style='text-align: center; margin-top: 5px;'>(KRA)<br>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
     
     if st.button("🚪 Выйти", use_container_width=True):
         del st.session_state.username
