@@ -12,7 +12,7 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 
 st.markdown("""
     <style>
-        /* 1. ГЛАВНЫЙ ФОН (Смесь розового и фиолетового) */
+        /* 1. ГЛАВНЫЙ ФОН */
         .stApp {
             background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
         }
@@ -95,58 +95,63 @@ st.markdown("""
         }
 
         /* ==========================================
-           8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ (Белая, без текста)
+           8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ
            ========================================== */
-        /* Убираем лишние обертки */
+        /* Приклеиваем загрузчик к низу экрана, слева от поля ввода */
         [data-testid="stFileUploader"] {
-            background-color: transparent !important;
+            position: fixed;
+            bottom: 17px; /* Высота поля ввода */
+            left: calc(50% - 370px); /* Сдвигаем влево от центра */
+            z-index: 9999;
+            width: 45px;
+            height: 45px;
+            min-height: 45px;
+            background: transparent !important;
             border: none !important;
             padding: 0 !important;
-            margin-bottom: 10px;
-            width: fit-content;
         }
         
-        /* Прячем стандартные надписи "Drag and drop" и облачко */
-        [data-testid="stFileUploaderDropzoneInstructions"],
-        [data-testid="stFileUploader"] label,
-        [data-testid="stFileUploaderDropzone"] > div:first-child {
-            display: none !important;
-        }
-        
-        /* Делаем зону клика компактной */
+        /* Прячем стандартную зону загрузки */
         [data-testid="stFileUploaderDropzone"] {
-            min-height: 0 !important;
+            min-height: 45px !important;
             padding: 0 !important;
             background: transparent !important;
             border: none !important;
         }
         
-        /* Сама кнопка: белый фон, без текста */
+        /* Прячем абсолютно весь текст и инструкции */
+        [data-testid="stFileUploaderDropzoneInstructions"],
+        [data-testid="stFileUploader"] label,
+        [data-testid="stFileUploader"] button span {
+            display: none !important;
+        }
+        
+        /* Стилизуем саму кнопку */
         [data-testid="stFileUploader"] button {
-            background-color: #ffffff !important; 
-            color: transparent !important; /* Прячем текст */
-            font-size: 0 !important; /* Прячем текст */
-            border: 2px solid #ec4899 !important; /* Розовая рамка */
-            border-radius: 15px !important;
             width: 45px !important;
             height: 45px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
+            border-radius: 50% !important;
+            background-color: #ffffff !important; /* Белый фон */
+            
+            /* Вставляем чистую SVG-иконку скрепки (без глаз) */
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
+            background-size: 60% !important;
+            background-position: center !important;
+            background-repeat: no-repeat !important;
+            
+            border: 2px solid #fde047 !important; /* Желтая рамка */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important;
+            
+            /* Убираем текст */
+            color: transparent !important;
+            font-size: 0 !important;
             padding: 0 !important;
             margin: 0 !important;
             transition: transform 0.2s;
         }
         
         [data-testid="stFileUploader"] button:hover {
-            transform: scale(1.05);
-        }
-        
-        /* Вставляем скрепку через CSS */
-        [data-testid="stFileUploader"] button::before {
-            content: "📎" !important;
-            font-size: 24px !important;
-            color: #3b0764 !important;
+            transform: scale(1.1);
         }
     </style>
 """, unsafe_allow_html=True)
@@ -279,7 +284,7 @@ for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# Кнопка загрузки (теперь она выглядит как белая кнопка со скрепкой)
+# Вызываем загрузчик в коде (CSS его передвинет вниз)
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
 
 # Поле ввода
