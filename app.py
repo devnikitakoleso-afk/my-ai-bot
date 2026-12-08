@@ -11,7 +11,7 @@ from duckduckgo_search import DDGS
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
+st.set_page_config(page_title="KiberRUS_AI", page_icon="🤖")
 
 st.markdown("""
     <style>
