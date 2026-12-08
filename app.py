@@ -11,9 +11,7 @@ from duckduckgo_search import DDGS
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-st.set_page_config(page_title="KiberRUS_AIon_Streamlit_project",
-page_icon="🤖",
-description="Мой личный помощник на базе GigaChat. Умеет искать в интернете и распознавать картинки.")
+st.set_page_config(page_title="KiberRUS_AIon_Streamlit_project",page_icon="🤖")
 
 st.markdown("""
     <style>
