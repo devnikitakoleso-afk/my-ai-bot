@@ -7,7 +7,7 @@ import io                    # Работа с файлами в памяти
 import base64                # Кодирование картинок в текст
 import hashlib               # Шифрование паролей
 import re                    # Поиск тегов в тексте
-import traceback             # Показывает полную ошибку (если что-то сломается)
+import traceback             # Показывает полную ошибку
 from gigachat import GigaChat # Наш ИИ
 from duckduckgo_search import DDGS # Поиск в интернете
 
@@ -157,7 +157,7 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (ИСПРАВЛЕННЫЙ)
+# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (С ОТЛАДКОЙ)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -177,7 +177,6 @@ def process_message(prompt, image_file):
     with st.chat_message("assistant"):
         with st.spinner("KRA думает..."):
             try:
-                # Проверяем, просит ли пользователь нарисовать
                 is_draw_request = any(word in prompt.lower() for word in ["нарисуй", "сгенерируй", "картинку", "фото", "изображение"])
                 
                 internet_context = ""
@@ -187,16 +186,15 @@ def process_message(prompt, image_file):
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                # Упрощенная инструкция
-                secret_instruction = f"""Ты KiderRUS-AI (KRA), общайся дружелюбно.
+                secret_instruction = f"""Ты KiderRUS-AI (KRA), общайся дружелюбно. Используй эмодзи.
+Если пользователь просит нарисовать картинку, ты ОБЯЗАТЕЛЬНО должен использовать функцию text2image.
 Результаты поиска: {internet_context}
 """
-                # Выбираем модель
+                # Для рисования ОБЯЗАТЕЛЬНО нужна модель GigaChat (без Max)
                 model_to_use = "GigaChat" if is_draw_request else "GigaChat-2-Max"
                 
                 with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model=model_to_use, base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga:
                     
-                    # Формируем историю
                     current_messages = get_messages(USER, st.session_state.current_chat)
                     api_messages = [{"role": "system", "content": secret_instruction}]
                     for msg in current_messages[:-1]:
@@ -211,115 +209,60 @@ def process_message(prompt, image_file):
                     
                     api_messages.append(user_message)
                     
-                    # Делаем запрос БЕЗ сложных функций (GigaChat сам знает, как рисовать)
+                    # Формируем запрос
                     payload = {"messages": api_messages, "max_tokens": 800, "temperature": 0.7}
                     
                     if is_draw_request:
-                        st.info("Включаю режим рисования...")
-                        payload["function_call"] = "auto" # Разрешаем использовать инструменты
+                        # ВОЗВРАЩАЕМ ОПИСАНИЕ ФУНКЦИИ (Без него API выдает ошибку!)
+                        payload["functions"] = [{
+                            "name": "text2image",
+                            "description": "Генерирует изображение по текстовому описанию",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {"type": "string", "description": "Текстовое описание"}
+                                },
+                                "required": ["query"]
+                            }
+                        }]
+                        payload["function_call"] = "auto"
                     
                     response = giga.chat(payload)
                     message = response.choices[0].message
                     generated_img_base64 = None
                     
+                    # ==========================================
+                    # ОТЛАДКА (Показываем ВСЁ, что пришло от Сбера)
+                    # ==========================================
                     if is_draw_request:
-                        # ПОКАЗЫВАЕМ ОТЛАДКУ
-                        raw_text = message.content or "Текст пустой"
-                        st.warning(f"⚠️ Отладка: Сервер ответил: `{raw_text}`")
+                        st.write("### 🕵️ Отладка ответа от Сбера:")
+                        st.json(message.model_dump()) # Показываем полный JSON ответ
                         
-                        # Ищем картинку в ответе
-                        match = re.search(r'<img src="([^"]+)"', raw_text)
+                        # Пытаемся найти картинку в тексте
+                        raw_content = message.content or ""
+                        match = re.search(r'<img src="([^"]+)"', raw_content)
+                        
                         if match:
                             image_uuid = match.group(1)
                             image_file_data = giga.get_image(image_uuid)
                             generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
                             answer = "Вот картинка, которую я нарисовал! 🎨"
+                        elif message.function_call:
+                            answer = "Бот вызвал функцию, но не прислал картинку."
                         else:
-                            answer = "Я не нашел картинку в ответе сервера."
+                            answer = "Бот ответил текстом. Смотри отладку выше."
                     else:
                         answer = message.content or "Пустой ответ."
                     
-                    st.markdown(answer)
+                    st.markdown(f"**Ответ бота:** {answer}")
                     if generated_img_base64:
                         st.image(base64.b64decode(generated_img_base64), width=400)
                     
                     save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
             except Exception as e:
-                # ЕСЛИ ОШИБКА - ПОКАЗЫВАЕМ ЕЕ ПОЛНОСТЬЮ
-                st.error("Произошла ошибка при запросе к ИИ:")
+                st.error("Произошла критическая ошибка:")
                 st.code(traceback.format_exc())
 
-    st.session_state.attached_image = None
-    st.session_state.uploader_key += 1
-    st.rerun()
-
-# ==========================================
-# БЛОК 6: БОКОВАЯ ПАНЕЛЬ
-# ==========================================
-with st.sidebar:
-    st.markdown(f"<h2 style='text-align: center; color: #fde047; margin-bottom: 0;'>🤖 KiderRUS-AI</h2>", unsafe_allow_html=True)
-    st.markdown(f"<p style='text-align: center; margin-top: 5px;'>(KRA)<br>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
-    if st.button("🚪 Выйти", use_container_width=True):
-        del st.session_state.username
-        st.rerun()
-    st.write("---")
-    if st.button("➕ Создать новый чат", use_container_width=True):
-        new_chat_name = f"Новый чат {len(get_all_chats(USER)) + 1}"
-        create_chat(USER, new_chat_name)
-        st.session_state.current_chat = new_chat_name 
-        st.rerun() 
-    st.write("---")
-    chat_names = get_all_chats(USER)
-    if not chat_names:
-        create_chat(USER, "Новый чат")
-        chat_names = ["Новый чат"]
-        st.session_state.current_chat = "Новый чат"
-    if st.session_state.current_chat not in chat_names:
-        st.session_state.current_chat = chat_names[0]
-    selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
-    if selected_chat != st.session_state.current_chat:
-        st.session_state.current_chat = selected_chat
-        st.rerun()
-    st.write("---")
-    st.write("✏️ **Переименовать:**")
-    new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
-    if st.button("Сохранить имя", use_container_width=True):
-        if new_name and new_name != st.session_state.current_chat and new_name not in chat_names:
-            rename_chat(USER, st.session_state.current_chat, new_name)
-            st.session_state.current_chat = new_name
-            st.rerun()
-    st.write("---")
-    if st.button("🗑️ Удалить этот чат", use_container_width=True):
-        delete_chat_db(USER, st.session_state.current_chat)
-        remaining_chats = get_all_chats(USER)
-        if remaining_chats: st.session_state.current_chat = remaining_chats[0]
-        else:
-            create_chat(USER, "Новый чат")
-            st.session_state.current_chat = "Новый чат"
-        st.rerun()
-
-# ==========================================
-# БЛОК 7: ОСНОВНОЙ ЭКРАН
-# ==========================================
-st.title(f"💬 {st.session_state.current_chat}")
-
-for msg in get_messages(USER, st.session_state.current_chat):
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
-        if msg.get("image_data"):
-            st.image(base64.b64decode(msg["image_data"]), width=300)
-
-uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
-if uploaded_file is not None:
-    st.session_state.attached_image = uploaded_file
-if st.session_state.attached_image is not None:
-    col1, col2 = st.columns([1, 5])
-    with col1: st.image(st.session_state.attached_image, width=100)
-    with col2:
-        st.write("Картинка прикреплена")
-        if st.button("📤 Отправить фото"):
-            process_message("", st.session_state.attached_image)
-
-if prompt := st.chat_input("Спроси что-нибудь или попробуй нарисовать..."):
-    process_message(prompt, st.session_state.attached_image)
+    # ВАЖНО: Мы убрали st.rerun() отсюда, чтобы ты успел прочитать отладку!
+    # Когда мы починим рисование, мы вернем его обратно.
