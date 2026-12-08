@@ -46,14 +46,21 @@ st.markdown("""
             transform: scale(1.05);
         }
         
-        /* --- 5. НАСТРОЙКА ПОЛЯ ВВОДА (Белое поле, черный текст) --- */
-        /* Убираем фон вокруг */
-        [data-testid="stBottom"], 
-        [data-testid="stBottomBlockContainer"],
-        .stChatFloatingInputContainer {
+        /* --- 5. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ СВЕРХУ И СНИЗУ --- */
+        [data-testid="stHeader"] {
             background-color: transparent !important;
         }
         
+        /* Уничтожаем белый фон у нижней панели */
+        [data-testid="stBottom"], 
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"],
+        .stChatFloatingInputContainer {
+            background-color: transparent !important;
+            background: transparent !important;
+        }
+        
+        /* --- 6. НАСТРОЙКА ПОЛЯ ВВОДА (Белое поле, черный текст) --- */
         /* Само поле делаем белым */
         [data-testid="stChatInput"] {
             background-color: #ffffff !important;
