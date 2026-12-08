@@ -12,34 +12,118 @@ st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖"
 
 st.markdown("""
     <style>
-        /* ... (весь твой предыдущий CSS для фона, пузырей и кнопок) ... */
-        
-        /* --- СТИЛИ ДЛЯ КНОПКИ-СКРЕПКИ --- */
-        /* Прячем стандартную надпись "Drag and drop..." */
-        [data-testid="stFileUploaderDropzone"] > div:first-child {
-            display: none;
+        /* 1. ГЛАВНЫЙ ФОН (Смесь розового и фиолетового) */
+        .stApp {
+            background: linear-gradient(135deg, #d946ef 0%, #7b2cbf 100%);
         }
-        /* Прячем имя загруженного файла и крестик */
-        [data-testid="stFileUploaderFileName"], 
-        [data-testid="stFileUploader"] button[title="Clear file"] {
+        
+        /* 2. БОКОВАЯ ПАНЕЛЬ */
+        [data-testid="stSidebar"] {
+            background-color: #3b0764; 
+            border-right: 2px solid #ec4899;
+        }
+        
+        /* 3. ТЕКСТ (Желтый) */
+        h1, h2, h3, p, span {
+            color: #fde047 !important; 
+            font-family: 'Segoe UI', sans-serif;
+        }
+        
+        [data-testid="stSidebar"] h1, 
+        [data-testid="stSidebar"] h2, 
+        [data-testid="stSidebar"] p, 
+        [data-testid="stSidebar"] span, 
+        [data-testid="stSidebar"] label {
+            color: #fde047 !important;
+        }
+        
+        /* 4. ПУЗЫРИ СООБЩЕНИЙ */
+        [data-testid="stChatMessage"] {
+            background-color: rgba(59, 7, 100, 0.7); 
+            border-radius: 15px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border: 1px solid #ec4899;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
+        }
+        
+        [data-testid="stChatMessage"] p, 
+        [data-testid="stChatMessage"] span {
+            color: #fde047 !important; 
+        }
+        
+        /* 5. КНОПКИ */
+        .stButton>button {
+            background: linear-gradient(90deg, #ec4899, #9333ea);
+            color: white !important;
+            border-radius: 12px;
+            border: none;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        .stButton>button:hover {
+            transform: scale(1.05);
+        }
+        
+        /* 6. УБИРАЕМ БЕЛЫЕ ПОЛОСЫ */
+        [data-testid="stHeader"] {
+            background-color: transparent !important;
+        }
+        [data-testid="stBottom"], 
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"],
+        .stChatFloatingInputContainer {
+            background-color: transparent !important;
+            background: transparent !important;
+        }
+        
+        /* 7. ПОЛЕ ВВОДА */
+        [data-testid="stChatInput"] {
+            background-color: #ffffff !important;
+            border: 2px solid #fde047 !important; 
+            border-radius: 20px !important;
+        }
+
+        [data-testid="stChatInput"] textarea {
+            color: #000000 !important;
+            caret-color: #000000 !important;
+        }
+        
+        [data-testid="stChatInput"] textarea::placeholder {
+            color: #64748b !important; 
+            opacity: 1 !important;
+        }
+
+        /* 8. КНОПКА ЗАГРУЗКИ БЕЗ ТЕКСТА */
+        [data-testid="stFileUploader"] {
+            background-color: transparent; /* Убираем фон */
+            border: none;
+            padding: 0;
+            margin-bottom: 5px;
+        }
+        /* Прячем все надписи (Drag and drop, лимиты) */
+        [data-testid="stFileUploaderDropzoneInstructions"] {
             display: none !important;
         }
-        /* Делаем саму кнопку компактной и похожей на скрепку */
-        [data-testid="stFileUploader"] > div:nth-child(1) > div:nth-child(1) {
-            min-height: 0;
-            padding: 0;
+        [data-testid="stFileUploader"] label {
+            display: none !important;
+        }
+        /* Оставляем только компактную кнопку "Browse files" */
+        [data-testid="stFileUploaderDropzone"] {
+            min-height: 30px !important;
+            padding: 0 !important;
+            background: transparent !important;
+            border: none !important;
+        }
+        [data-testid="stFileUploaderDropzone"] > div:first-child {
+            display: none !important; /* Прячем иконку облака */
         }
         [data-testid="stFileUploader"] button {
-            background-color: transparent !important;
-            color: #fde047 !important; /* Желтый цвет, как у текста */
-            border: none;
-            font-size: 24px; /* Размер иконки */
-            padding: 0 5px;
-        }
-        /* Убираем рамку у самого контейнера загрузки */
-        [data-testid="stFileUploader"] > div {
-            border: none !important;
-            background: transparent !important;
+            background-color: #fde047 !important; /* Желтая кнопка */
+            color: #3b0764 !important;
+            border-radius: 10px;
+            padding: 5px 15px;
+            font-weight: bold;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -50,7 +134,6 @@ AUTH_KEY = st.secrets["AUTH_KEY"]
 # ==========================================
 # 2. БАЗА ДАННЫХ (SQLite)
 # ==========================================
-# ... (функции init_db, get_all_chats и т.д. остаются без изменений) ...
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
@@ -122,7 +205,6 @@ if "current_chat" not in st.session_state:
 with st.sidebar:
     st.header("Мои чаты 💬")
     
-    # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
         new_chat_name = f"Новый чат {len(get_all_chats()) + 1}"
         create_chat(new_chat_name)
@@ -131,7 +213,6 @@ with st.sidebar:
 
     st.write("---")
     
-    # Список чатов
     chat_names = get_all_chats()
     if not chat_names:
         create_chat("Новый чат")
@@ -144,7 +225,6 @@ with st.sidebar:
         st.session_state.current_chat = selected_chat
         st.rerun()
 
-    # Переименование
     st.write("---")
     st.write("✏️ **Переименовать:**")
     new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
@@ -155,7 +235,6 @@ with st.sidebar:
             st.session_state.current_chat = new_name
             st.rerun()
 
-    # Удаление
     st.write("---")
     if st.button("🗑️ Удалить этот чат", use_container_width=True):
         delete_chat_db(st.session_state.current_chat)
@@ -173,46 +252,38 @@ with st.sidebar:
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-# Показываем сообщения
 for message in get_messages(st.session_state.current_chat):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# 👇👇👇 КНОПКА-СКРЕПКА И ПОЛЕ ВВОДА В ОДНОМ РЯДУ 👇👇👇
-col1, col2 = st.columns([1, 15])
+# 👇 КНОПКА ЗАГРУЗКИ (убрали текст, спрятали стандартные надписи) 👇
+uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
 
-with col1:
-    # Убираем надпись "Прикрепить картинку", оставляем только кнопку
-    uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key="file_uploader")
+# Поле ввода
+prompt = st.chat_input("Спроси что-нибудь...")
 
-with col2:
-    prompt = st.chat_input("Спроси что-нибудь...")
-
-# Если есть и текст, и картинка, или только картинка — обрабатываем
+# Проверяем, отправил ли пользователь текст ИЛИ картинку
 if prompt or uploaded_file:
     
     # Автопереименование
     if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
-        new_title = prompt[:20] + "..." if len(prompt) > 20 else prompt
-        if uploaded_file:
-             new_title = "Анализ картинки"
+        new_title = prompt[:20] + "..." if prompt else "Анализ фото"
         rename_chat(st.session_state.current_chat, new_title)
         st.session_state.current_chat = new_title
 
-    # Сохраняем сообщение пользователя (текст может быть пустым, если отправлена только картинка)
-    display_text = prompt if prompt else ""
+    # Сохраняем сообщение
+    display_text = prompt if prompt else "Вот картинка."
     if uploaded_file:
         display_text += " *(📷 с картинкой)*"
     
     with st.chat_message("user"):
-        st.markdown(display_text if display_text else "*(Отправлена картинка)*")
+        st.markdown(display_text)
     save_message(st.session_state.current_chat, "user", display_text)
 
     # Бот думает
     with st.chat_message("assistant"):
         with st.spinner("ИИ анализирует..."):
             try:
-                # Поиск в интернете (только если есть текст)
                 internet_context = ""
                 if prompt:
                     search_results = DDGS().text(prompt, max_results=3)
@@ -241,7 +312,6 @@ if prompt or uploaded_file:
                 ) as giga:
                     
                     current_messages = get_messages(st.session_state.current_chat)
-                    # Если текст пустой, передаем хотя бы пробел, чтобы API не ругался
                     api_messages = [{"role": "system", "content": secret_instruction}] + current_messages
                     
                     attachments = []
@@ -253,11 +323,10 @@ if prompt or uploaded_file:
                             temp_path = tmp.name
                         
                         with open(temp_path, "rb") as f:
-                            # ИСПРАВЛЕНИЕ ОШИБКИ: используем id_, а не id
                             uploaded_file_info = giga.upload_file(f)
+                            # ИСПОЛЬЗУЕМ id_
                             attachments = [uploaded_file_info.id_] 
                     
-                    # Если есть картинка, но нет текста, добавляем пустую строку для запроса
                     final_prompt = prompt if prompt else "Опиши эту картинку."
                     
                     response = giga.chat({
@@ -275,7 +344,6 @@ if prompt or uploaded_file:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
                     
-                    # Перезагружаем, чтобы сбросить картинку
                     if uploaded_file:
                         st.rerun()
                     
