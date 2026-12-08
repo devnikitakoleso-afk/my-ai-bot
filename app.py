@@ -67,9 +67,9 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (Новое имя файла = чистая база!)
+# 2. БАЗА ДАННЫХ (ПОЛНЫЙ СБРОС - v8)
 # ==========================================
-DB_FILE = 'my_chats_v3.db' # <--- НОВОЕ ИМЯ БАЗЫ
+DB_FILE = 'my_chats_v8.db' # <--- АБСОЛЮТНО НОВАЯ БАЗА
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
@@ -81,14 +81,12 @@ def init_db():
     conn.close()
 
 def hash_password(password):
-    # Убираем лишние пробелы на всякий случай
     return hashlib.sha256(password.strip().encode()).hexdigest()
 
 def create_user(username, password):
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     try:
-        # Сохраняем логин без лишних пробелов
         c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username.strip(), hash_password(password)))
         conn.commit()
         return True
@@ -156,10 +154,11 @@ def delete_chat_db(username, chat_name):
 init_db()
 
 # ==========================================
-# 3. АВТОРИЗАЦИЯ (Вход и Регистрация)
+# 3. АВТОРИЗАЦИЯ
 # ==========================================
 if "username" not in st.session_state:
     st.title("Добро пожаловать в AI Никиты 🤖")
+    
     tab1, tab2 = st.tabs(["🔑 Вход", "📝 Регистрация"])
     
     with tab1:
