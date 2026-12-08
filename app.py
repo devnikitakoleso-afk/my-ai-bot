@@ -6,6 +6,7 @@ import uuid
 import io
 import base64
 import hashlib
+import re
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -67,7 +68,7 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (ПОЛНЫЙ СБРОС - v8)
+# 2. БАЗА ДАННЫХ
 # ==========================================
 DB_FILE = 'my_chats_v8.db' 
 
@@ -157,9 +158,7 @@ init_db()
 # 3. АВТОРИЗАЦИЯ
 # ==========================================
 if "username" not in st.session_state:
-    # ИЗМЕНЕНО НАЗВАНИЕ ЗДЕСЬ
     st.title("Добро пожаловать в KiderRUS-AI (KRA) 🤖")
-    
     tab1, tab2 = st.tabs(["🔑 Вход", "📝 Регистрация"])
     
     with tab1:
@@ -201,7 +200,7 @@ if "uploader_key" not in st.session_state:
 
 
 # ==========================================
-# 4. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ
+# 4. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (С ГЕНЕРАЦИЕЙ КАРТИНОК!)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -228,7 +227,8 @@ def process_message(prompt, image_file):
         with st.spinner("KRA думает..."):
             try:
                 internet_context = ""
-                if prompt:
+                # Если просят нарисовать, интернет не нужен
+                if prompt and "нарисуй" not in prompt.lower() and "сгенерируй" not in prompt.lower():
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
@@ -244,6 +244,7 @@ def process_message(prompt, image_file):
 3. Обязательно используй эмодзи.
 4. Обязательно вставляй ссылки из поиска в формате [Название](Ссылка).
 5. Если пользователь прислал картинку, подробно опиши, что на ней, и ответь на вопрос по ней.
+6. Если пользователь просит нарисовать картинку, используй встроенную функцию рисования.
 """
                 
                 with GigaChat(
@@ -265,11 +266,40 @@ def process_message(prompt, image_file):
                         user_message["attachments"] = [uploaded_file_info.id_] 
                     
                     api_messages.append(user_message)
-                    response = giga.chat({"messages": api_messages, "max_tokens": 800, "temperature": 0.7})
+                    
+                    # Включаем возможность рисования (function_call)
+                    response = giga.chat({
+                        "messages": api_messages, 
+                        "max_tokens": 800, 
+                        "temperature": 0.7,
+                        "function_call": "auto" # Разрешаем боту использовать инструменты
+                    })
+                    
                     answer = response.choices[0].message.content
                     
+                    # --- ПРОВЕРКА: НАРИСОВАЛ ЛИ ОН КАРТИНКУ? ---
+                    img_match = re.search(r'<img src="([^"]+)"', answer)
+                    generated_img_base64 = None
+
+                    if img_match:
+                        # Если в ответе есть тег картинки, скачиваем её
+                        file_id = img_match.group(1)
+                        image_file_data = giga.get_image(file_id)
+                        
+                        # Конвертируем в Base64, чтобы сохранить в базу
+                        generated_img_base64 = base64.b64encode(image_file_data.content).decode('utf-8')
+                        
+                        # Убираем из текста страшный тег <img...>, оставляем только красивый текст
+                        answer = re.sub(r'<img.*?>', '', answer).strip()
+                        if not answer:
+                            answer = "Вот картинка, которую я нарисовал! 🎨"
+                    
                     st.markdown(answer)
-                    save_message(USER, st.session_state.current_chat, "assistant", answer)
+                    if generated_img_base64:
+                        st.image(base64.b64decode(generated_img_base64), width=400)
+                    
+                    # Сохраняем в историю и текст, и картинку (если есть)
+                    save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
@@ -283,7 +313,6 @@ def process_message(prompt, image_file):
 # 5. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
-    # ИЗМЕНЕНО НАЗВАНИЕ ЗДЕСЬ
     st.markdown(f"<h2 style='text-align: center; color: #fde047; margin-bottom: 0;'>🤖 KiderRUS-AI</h2>", unsafe_allow_html=True)
     st.markdown(f"<p style='text-align: center; margin-top: 5px;'>(KRA)<br>Вы вошли как: <b>{USER}</b></p>", unsafe_allow_html=True)
     
@@ -309,7 +338,7 @@ with st.sidebar:
         
     if st.session_state.current_chat not in chat_names:
         st.session_state.current_chat = chat_names[0]
-
+        
     selected_chat = st.radio("Выберите чат:", chat_names, index=chat_names.index(st.session_state.current_chat))
     
     if selected_chat != st.session_state.current_chat:
@@ -347,7 +376,7 @@ for msg in get_messages(USER, st.session_state.current_chat):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg.get("image_data"):
-            st.image(base64.b64decode(msg["image_data"]), width=200)
+            st.image(base64.b64decode(msg["image_data"]), width=300)
 
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
@@ -363,5 +392,5 @@ if st.session_state.attached_image is not None:
         if st.button("📤 Отправить фото"):
             process_message("", st.session_state.attached_image)
 
-if prompt := st.chat_input("Спроси что-нибудь..."):
+if prompt := st.chat_input("Спроси что-нибудь или попроси нарисовать..."):
     process_message(prompt, st.session_state.attached_image)
