@@ -5,6 +5,56 @@ from duckduckgo_search import DDGS
 
 st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
 
+# --- КРАСИВЫЙ ДИЗАЙН (CSS) ---
+st.markdown("""
+    <style>
+        /* 1. Делаем темный градиентный фон */
+        .stApp {
+            background: linear-gradient(135deg, #1e1e2f 0%, #2a2a40 100%);
+        }
+        
+        /* 2. Красим текст в белый цвет */
+        h1, h2, h3, p, span, label {
+            color: #ffffff !important;
+            font-family: 'Segoe UI', sans-serif;
+        }
+        
+        /* 3. Стили для пузырей с сообщениями (стеклянный эффект) */
+        [data-testid="stChatMessage"] {
+            background-color: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        /* 4. Делаем боковую панель темнее */
+        [data-testid="stSidebar"] {
+            background-color: #151524;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* 5. Красивые кнопки */
+        .stButton>button {
+            background: linear-gradient(90deg, #4CAF50, #2E8B57);
+            color: white;
+            border-radius: 12px;
+            border: none;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        .stButton>button:hover {
+            transform: scale(1.05);
+        }
+        
+        /* 6. Красивое поле ввода */
+        .stChatInput {
+            border-radius: 20px;
+        }
+    </style>
+""", unsafe_allow_html=True)
+
 # --- ФУНКЦИИ ДЛЯ РАБОТЫ С БАЗОЙ ДАННЫХ ---
 def init_db():
     # Подключаемся к файлу базы данных (если его нет, он создастся)
