@@ -8,6 +8,7 @@ import base64
 import hashlib
 import re
 import traceback
+import httpx  # Библиотека для работы с сетью (нужна для обработки таймаута)
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -157,7 +158,7 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (ИСПРАВЛЕННЫЙ)
+# БЛОК 5: ОТПРАВКА И РИСОВАНИЕ (С УВЕЛИЧЕННЫМ ТАЙМАУТОМ)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(USER, st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -189,10 +190,10 @@ def process_message(prompt, image_file):
                 secret_instruction = f"""Ты KiderRUS-AI (KRA), общайся дружелюбно. Используй эмодзи.
 Результаты поиска: {internet_context}
 """
-                # ИСПРАВЛЕНИЕ: Используем модель GigaChat-2-Max, которая точно существует и умеет рисовать
                 model_to_use = "GigaChat-2-Max"
                 
-                with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model=model_to_use, base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga:
+                # ВАЖНО: Добавили timeout=120 (ждем ответ до 2 минут)
+                with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model=model_to_use, base_url="https://api.giga.chat/v1", verify_ssl_certs=False, timeout=120) as giga:
                     
                     current_messages = get_messages(USER, st.session_state.current_chat)
                     api_messages = [{"role": "system", "content": secret_instruction}]
@@ -208,11 +209,9 @@ def process_message(prompt, image_file):
                     
                     api_messages.append(user_message)
                     
-                    # Формируем запрос
                     payload = {"messages": api_messages, "max_tokens": 800, "temperature": 0.7}
                     
                     if is_draw_request:
-                        # ИСПРАВЛЕНИЕ: Убрали массив functions, оставили только function_call: auto
                         payload["function_call"] = "auto"
                     
                     response = giga.chat(payload)
@@ -223,7 +222,6 @@ def process_message(prompt, image_file):
                     
                     if is_draw_request:
                         content = getattr(message, 'content', '')
-                        # Ищем ID картинки в теге <img src="...">
                         match = re.search(r'<img src="([^"]+)"', content)
                         if match:
                             image_uuid = match.group(1)
@@ -241,6 +239,9 @@ def process_message(prompt, image_file):
                     
                     save_message(USER, st.session_state.current_chat, "assistant", answer, generated_img_base64)
                     
+            except httpx.ReadTimeout:
+                # Красивая обработка таймаута
+                st.warning("⏳ Сервер Сбера задумался над картинкой и не успел ответить. Подожди немного и попробуй еще раз, или напиши запрос попроще.")
             except Exception as e:
                 st.error("Произошла ошибка при запросе:")
                 st.code(traceback.format_exc())
