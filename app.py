@@ -12,6 +12,7 @@ import yt_dlp
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
+# Вот здесь меняется название на вкладке браузера!
 st.set_page_config(page_title="KiderRUS-AI(KRA)", page_icon="🤖")
 
 st.markdown("""
@@ -67,12 +68,11 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (Теперь с логинами!)
+# 2. БАЗА ДАННЫХ (С логинами)
 # ==========================================
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    # Таблица чатов теперь привязана к username (логину)
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
     try:
@@ -147,15 +147,13 @@ if st.session_state.username is None:
     if st.button("Войти / Зарегистрироваться"):
         if login_input.strip() != "":
             st.session_state.username = login_input.strip()
-            # Создаем первый чат для нового пользователя, если у него их нет
             if not get_all_chats(st.session_state.username):
                 create_chat("Новый чат", st.session_state.username)
             st.rerun()
         else:
             st.warning("Логин не может быть пустым!")
-    st.stop() # Останавливаем выполнение остального кода, пока не войдут
+    st.stop()
 
-# Если пользователь вошел, инициализируем текущий чат
 if "current_chat" not in st.session_state:
     user_chats = get_all_chats(st.session_state.username)
     if not user_chats:
@@ -195,13 +193,12 @@ def process_message(prompt, image_file):
     save_message(st.session_state.current_chat, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("ИИ ищет видео и анализирует..."):
+        with st.spinner("KRA ищет видео и анализирует..."):
             try:
                 internet_context = ""
                 video_results = []
                 
                 if prompt:
-                    # УЛУЧШЕННЫЙ ПОИСК ВИДЕО (через yt-dlp)
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "найди видео"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
@@ -215,13 +212,12 @@ def process_message(prompt, image_file):
                         except:
                             video_results = []
 
-                    # Поиск текста
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты мой личный друг и ИИ-помощник.
+                secret_instruction = f"""Ты KiderRUS-AI(KRA), мой личный друг и крутой ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -229,7 +225,7 @@ def process_message(prompt, image_file):
 1. Общайся живо, дружелюбно и по делу.
 2. Если вопрос сложный, используй списки.
 3. Обязательно используй эмодзи.
-4. Если я просил видео, я сейчас сам покажу тебе плееры. Ты просто скажи "Вот видео, которые я нашел:"
+4. Если я искал видео, плееры появятся под твоим ответом.
 """
                 
                 with GigaChat(
@@ -265,19 +261,14 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    # ВЫВОДИМ ВИДЕО
                     if video_results:
                         for vid in video_results:
                             title = vid.get('title', 'Видео')
-                            url = vid.get('url', '') 
                             vid_id = vid.get('id', '')
-                            
-                            st.write(f"**{title}**")
                             if vid_id:
+                                st.write(f"**{title}**")
                                 st.video(f"https://www.youtube.com/watch?v={vid_id}")
-                            else:
-                                st.markdown(f"[▶️ Смотреть]({url})")
-                            st.write("---")
+                                st.write("---")
 
                     save_message(st.session_state.current_chat, "assistant", answer)
                     
@@ -290,7 +281,7 @@ def process_message(prompt, image_file):
 
 
 # ==========================================
-# 5. БОКОВАЯ ПАНЕЛЬ (С ЛОГОТИПОМ И ВЫХОДОМ)
+# 5. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
     st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
