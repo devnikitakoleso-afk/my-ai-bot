@@ -2,16 +2,17 @@ import streamlit as st
 import sqlite3
 import tempfile
 import os
-import uuid
 import io
 import base64
+import uuid
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
+import yt_dlp
 
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-st.set_page_config(page_title="Мой ИИ-Ассистент", page_icon="🤖")
+st.set_page_config(page_title="KiderRUS-AI(KRA)", page_icon="🤖")
 
 st.markdown("""
     <style>
@@ -66,12 +67,13 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (SQLite)
+# 2. БАЗА ДАННЫХ (Теперь с логинами!)
 # ==========================================
 def init_db():
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT PRIMARY KEY)''')
+    # Таблица чатов теперь привязана к username (логину)
+    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
     try:
         c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
@@ -80,18 +82,18 @@ def init_db():
     conn.commit()
     conn.close()
 
-def get_all_chats():
+def get_all_chats(username):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("SELECT name FROM chats")
+    c.execute("SELECT name FROM chats WHERE username = ?", (username,))
     chats = [row[0] for row in c.fetchall()]
     conn.close()
     return chats
 
-def create_chat(chat_name):
+def create_chat(chat_name, username):
     conn = sqlite3.connect('my_chats.db')
     c = conn.cursor()
-    c.execute("INSERT OR IGNORE INTO chats (name) VALUES (?)", (chat_name,))
+    c.execute("INSERT INTO chats (name, username) VALUES (?, ?)", (chat_name, username))
     conn.commit()
     conn.close()
 
@@ -130,13 +132,37 @@ def delete_chat_db(chat_name):
 
 init_db()
 
+# ==========================================
+# 3. ВХОД И РЕГИСТРАЦИЯ
+# ==========================================
+if "username" not in st.session_state:
+    st.session_state.username = None
+
+if st.session_state.username is None:
+    st.title("🔐 Вход в KiderRUS-AI(KRA)")
+    st.write("Введи свой логин, чтобы войти в систему или создать нового пользователя.")
+    
+    login_input = st.text_input("Твой логин:")
+    
+    if st.button("Войти / Зарегистрироваться"):
+        if login_input.strip() != "":
+            st.session_state.username = login_input.strip()
+            # Создаем первый чат для нового пользователя, если у него их нет
+            if not get_all_chats(st.session_state.username):
+                create_chat("Новый чат", st.session_state.username)
+            st.rerun()
+        else:
+            st.warning("Логин не может быть пустым!")
+    st.stop() # Останавливаем выполнение остального кода, пока не войдут
+
+# Если пользователь вошел, инициализируем текущий чат
 if "current_chat" not in st.session_state:
-    all_chats = get_all_chats()
-    if not all_chats:
-        create_chat("Новый чат")
+    user_chats = get_all_chats(st.session_state.username)
+    if not user_chats:
+        create_chat("Новый чат", st.session_state.username)
         st.session_state.current_chat = "Новый чат"
     else:
-        st.session_state.current_chat = all_chats[0]
+        st.session_state.current_chat = user_chats[0]
 
 if "attached_image" not in st.session_state:
     st.session_state.attached_image = None
@@ -145,7 +171,7 @@ if "uploader_key" not in st.session_state:
 
 
 # ==========================================
-# 3. ФУНКЦИЯ ОТПРАВКИ СООБЩЕНИЯ (С ВИДЕО)
+# 4. ФУНКЦИЯ ОТПРАВКИ (С ВИДЕО)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -168,7 +194,6 @@ def process_message(prompt, image_file):
             
     save_message(st.session_state.current_chat, "user", display_text, image_base64)
 
-    # Бот думает
     with st.chat_message("assistant"):
         with st.spinner("ИИ ищет видео и анализирует..."):
             try:
@@ -176,24 +201,27 @@ def process_message(prompt, image_file):
                 video_results = []
                 
                 if prompt:
-                    # Проверяем, просит ли пользователь видео
-                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек"]
+                    # УЛУЧШЕННЫЙ ПОИСК ВИДЕО (через yt-dlp)
+                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "найди видео"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
                     if wants_video:
-                        # Ищем видео по всему интернету
                         try:
-                            video_results = DDGS().videos(prompt, max_results=3)
+                            ydl_opts = {'quiet': True, 'extract_flat': True, 'default_search': 'ytsearch3'}
+                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                info = ydl.extract_info(prompt, download=False)
+                                if 'entries' in info:
+                                    video_results = info['entries']
                         except:
                             video_results = []
-                    
-                    # Ищем текстовую информацию
+
+                    # Поиск текста
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты мой личный друг и крутой ИИ-помощник.
+                secret_instruction = f"""Ты мой личный друг и ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -202,7 +230,6 @@ def process_message(prompt, image_file):
 2. Если вопрос сложный, используй списки.
 3. Обязательно используй эмодзи.
 4. Если я просил видео, я сейчас сам покажу тебе плееры. Ты просто скажи "Вот видео, которые я нашел:"
-5. Если я прислал картинку, подробно опиши, что на ней.
 """
                 
                 with GigaChat(
@@ -238,23 +265,18 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    # ВЫВОДИМ ВИДЕО, ЕСЛИ ОНИ ЕСТЬ
+                    # ВЫВОДИМ ВИДЕО
                     if video_results:
                         for vid in video_results:
                             title = vid.get('title', 'Видео')
-                            url = vid.get('content', '') # Прямая ссылка
-                            thumb = vid.get('image', '') # Обложка
+                            url = vid.get('url', '') 
+                            vid_id = vid.get('id', '')
                             
                             st.write(f"**{title}**")
-                            
-                            # Если это YouTube - встраиваем плеер
-                            if "youtube.com" in url or "youtu.be" in url:
-                                st.video(url)
+                            if vid_id:
+                                st.video(f"https://www.youtube.com/watch?v={vid_id}")
                             else:
-                                # Если другой сайт - показываем обложку и ссылку
-                                if thumb:
-                                    st.image(thumb, width=300)
-                                st.markdown(f"[▶️ Смотреть на сайте]({url})")
+                                st.markdown(f"[▶️ Смотреть]({url})")
                             st.write("---")
 
                     save_message(st.session_state.current_chat, "assistant", answer)
@@ -268,26 +290,31 @@ def process_message(prompt, image_file):
 
 
 # ==========================================
-# 4. БОКОВАЯ ПАНЕЛЬ
+# 5. БОКОВАЯ ПАНЕЛЬ (С ЛОГОТИПОМ И ВЫХОДОМ)
 # ==========================================
 with st.sidebar:
-    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>🤖 AI Никиты</h1>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Мой личный помощник</p>", unsafe_allow_html=True)
+    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
+    st.markdown(f"<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Вы вошли как: {st.session_state.username}</p>", unsafe_allow_html=True)
+    
+    if st.button("🚪 Выйти", use_container_width=True):
+        st.session_state.username = None
+        st.rerun()
+        
     st.write("---")
     
     st.header("Мои чаты 💬")
     
     if st.button("➕ Создать новый чат", use_container_width=True):
-        new_chat_name = f"Новый чат {len(get_all_chats()) + 1}"
-        create_chat(new_chat_name)
+        new_chat_name = f"Новый чат {len(get_all_chats(st.session_state.username)) + 1}"
+        create_chat(new_chat_name, st.session_state.username)
         st.session_state.current_chat = new_chat_name 
         st.rerun() 
 
     st.write("---")
     
-    chat_names = get_all_chats()
+    chat_names = get_all_chats(st.session_state.username)
     if not chat_names:
-        create_chat("Новый чат")
+        create_chat("Новый чат", st.session_state.username)
         chat_names = ["Новый чат"]
         st.session_state.current_chat = "Новый чат"
         
@@ -310,17 +337,17 @@ with st.sidebar:
     st.write("---")
     if st.button("🗑️ Удалить этот чат", use_container_width=True):
         delete_chat_db(st.session_state.current_chat)
-        remaining_chats = get_all_chats()
+        remaining_chats = get_all_chats(st.session_state.username)
         if remaining_chats:
             st.session_state.current_chat = remaining_chats[0]
         else:
-            create_chat("Новый чат")
+            create_chat("Новый чат", st.session_state.username)
             st.session_state.current_chat = "Новый чат"
         st.rerun()
 
 
 # ==========================================
-# 5. ОСНОВНОЙ ЭКРАН
+# 6. ОСНОВНОЙ ЭКРАН
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
