@@ -211,7 +211,7 @@ if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 # ==========================================
-# 5. ЛОГИКА ОТПРАВКИ (С ВИДЕО)
+# 5. ЛОГИКА ОТПРАВКИ
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -238,25 +238,18 @@ def process_message(prompt, image_file):
         with st.spinner("KRA ищет информацию..."):
             try:
                 internet_context = ""
-                video_results = []
                 wants_video = False
                 
                 if prompt:
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
-
-                    if wants_video:
-                        try:
-                            video_results = DDGS().videos(prompt, max_results=3)
-                        except:
-                            video_results = []
                     
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                # ЖЕСТКАЯ ИНСТРУКЦИЯ, ЧТОБЫ ОН НЕ ОТКАЗЫВАЛСЯ
+                # ЖЕСТКАЯ ИНСТРУКЦИЯ
                 secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска:
 {internet_context}
@@ -264,7 +257,7 @@ def process_message(prompt, image_file):
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. ВАЖНО: Если я прошу видео, НИКОГДА не пиши "я не могу вставлять ссылки" или "я не умею". Просто напиши "Вот видео, которые я нашел:" и ВСЁ. Плееры появятся автоматически ниже твоего сообщения.
+3. ВАЖНО: Если я прошу видео, НИКОГДА не пиши инструкции по поиску. Просто напиши "Секунду, ищу видео для тебя! 🎬" и ВСЁ. Код сам покажет кнопку ниже.
 """
                 
                 with GigaChat(
@@ -300,27 +293,24 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    # --- ПРИНУДИТЕЛЬНЫЙ ВЫВОД ВИДЕО ---
+                    # --- СУПЕР-НАДЕЖНЫЙ ВЫВОД ВИДЕО ---
+                    # Если пользователь попросил видео, мы ВСЕГДА даем кнопку на YouTube
                     if wants_video:
                         st.write("---")
-                        if video_results:
-                            st.write("🎬 **Найденные видео:**")
-                            for vid in video_results:
-                                title = vid.get('title', 'Видео')
-                                url = vid.get('content', '')
-                                
-                                yt_match = re.search(r'(?:v=|\/)([0-9A-Za-z_-]{11}).*', url)
-                                if yt_match:
-                                    vid_id = yt_match.group(1)
-                                    st.write(f"**{title}**")
-                                    st.video(f"https://www.youtube.com/watch?v={vid_id}")
-                                else:
-                                    st.markdown(f"▶️ [{title}]({url})")
-                        else:
-                            # Страховка: если поиск не сработал, даем кнопку на YouTube
-                            st.write("Не удалось найти конкретные ролики, но ты можешь посмотреть их на YouTube по этой ссылке:")
-                            search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(prompt)}"
-                            st.link_button("▶️ Открыть поиск видео в YouTube", search_url, use_container_width=True)
+                        # Очищаем запрос от лишних слов (типа "найди видео")
+                        clean_query = prompt.lower()
+                        for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о"]:
+                            clean_query = clean_query.replace(word, "")
+                        clean_query = clean_query.strip()
+                        
+                        if not clean_query:
+                            clean_query = prompt # Если всё стерлось, возвращаем как было
+                            
+                        # Создаем прямую ссылку на поиск в YouTube
+                        search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean_query)}"
+                        
+                        st.info(f"🎬 **Вот видео по запросу «{clean_query}»:**")
+                        st.link_button("▶️ Смотреть видео на YouTube", search_url, use_container_width=True)
 
                     save_message(st.session_state.current_chat, current_user, "assistant", answer)
                     
