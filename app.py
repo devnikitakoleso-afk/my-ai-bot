@@ -4,7 +4,8 @@ import tempfile
 import os
 import io
 import base64
-import uuid
+import hashlib
+import re
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 import yt_dlp
@@ -12,7 +13,6 @@ import yt_dlp
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
-# Вот здесь меняется название на вкладке браузера!
 st.set_page_config(page_title="KiderRUS-AI(KRA)", page_icon="🤖")
 
 st.markdown("""
@@ -68,22 +68,46 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (С логинами)
+# 2. БАЗА ДАННЫХ (Пользователи + Чаты)
 # ==========================================
+DB_NAME = 'kra_database.db' 
+
 def init_db():
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, role TEXT, content TEXT, image_data TEXT)''')
-    try:
-        c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
-    except sqlite3.OperationalError:
-        pass
+    c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT, PRIMARY KEY (name, username))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT)''')
     conn.commit()
     conn.close()
 
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def register_user(username, password):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    try:
+        c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username, hash_password(password)))
+        conn.commit()
+        success = True
+    except sqlite3.IntegrityError:
+        success = False 
+    conn.close()
+    return success
+
+def authenticate_user(username, password):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT password FROM users WHERE username = ?", (username,))
+    row = c.fetchone()
+    conn.close()
+    if row and row[0] == hash_password(password):
+        return True
+    return False
+
 def get_all_chats(username):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("SELECT name FROM chats WHERE username = ?", (username,))
     chats = [row[0] for row in c.fetchall()]
@@ -91,90 +115,111 @@ def get_all_chats(username):
     return chats
 
 def create_chat(chat_name, username):
-    conn = sqlite3.connect('my_chats.db')
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("INSERT INTO chats (name, username) VALUES (?, ?)", (chat_name, username))
+    c.execute("INSERT OR IGNORE INTO chats (name, username) VALUES (?, ?)", (chat_name, username))
     conn.commit()
     conn.close()
 
-def get_messages(chat_name):
-    conn = sqlite3.connect('my_chats.db')
+def get_messages(chat_name, username):
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("SELECT role, content, image_data FROM messages WHERE chat_name = ?", (chat_name,))
+    c.execute("SELECT role, content, image_data FROM messages WHERE chat_name = ? AND username = ?", (chat_name, username))
     msgs = []
     for row in c.fetchall():
         msgs.append({"role": row[0], "content": row[1], "image_data": row[2]})
     conn.close()
     return msgs
 
-def save_message(chat_name, role, content, image_data=None):
-    conn = sqlite3.connect('my_chats.db')
+def save_message(chat_name, username, role, content, image_data=None):
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("INSERT INTO messages (chat_name, role, content, image_data) VALUES (?, ?, ?, ?)", (chat_name, role, content, image_data))
+    c.execute("INSERT INTO messages (chat_name, username, role, content, image_data) VALUES (?, ?, ?, ?, ?)", (chat_name, username, role, content, image_data))
     conn.commit()
     conn.close()
 
-def rename_chat(old_name, new_name):
-    conn = sqlite3.connect('my_chats.db')
+def rename_chat(old_name, new_name, username):
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("UPDATE chats SET name = ? WHERE name = ?", (new_name, old_name))
-    c.execute("UPDATE messages SET chat_name = ? WHERE chat_name = ?", (new_name, old_name))
+    c.execute("UPDATE chats SET name = ? WHERE name = ? AND username = ?", (new_name, old_name, username))
+    c.execute("UPDATE messages SET chat_name = ? WHERE chat_name = ? AND username = ?", (new_name, old_name, username))
     conn.commit()
     conn.close()
 
-def delete_chat_db(chat_name):
-    conn = sqlite3.connect('my_chats.db')
+def delete_chat_db(chat_name, username):
+    conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("DELETE FROM chats WHERE name = ?", (chat_name,))
-    c.execute("DELETE FROM messages WHERE chat_name = ?", (chat_name,))
+    c.execute("DELETE FROM chats WHERE name = ? AND username = ?", (chat_name, username))
+    c.execute("DELETE FROM messages WHERE chat_name = ? AND username = ?", (chat_name, username))
     conn.commit()
     conn.close()
 
 init_db()
 
 # ==========================================
-# 3. ВХОД И РЕГИСТРАЦИЯ
+# 3. АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (С ПАРОЛЯМИ)
 # ==========================================
-if "username" not in st.session_state:
-    st.session_state.username = None
+if "user" not in st.session_state:
+    st.session_state.user = None
 
-if st.session_state.username is None:
+if st.session_state.user is None:
     st.title("🔐 Вход в KiderRUS-AI(KRA)")
-    st.write("Введи свой логин, чтобы войти в систему или создать нового пользователя.")
+    tab1, tab2 = st.tabs(["Вход", "Регистрация"])
     
-    login_input = st.text_input("Твой логин:")
+    with tab1:
+        with st.form("login_form"):
+            st.subheader("Вход")
+            log_user = st.text_input("Логин")
+            log_pass = st.text_input("Пароль", type="password")
+            submit_login = st.form_submit_button("Войти")
+            if submit_login:
+                if authenticate_user(log_user, log_pass):
+                    st.session_state.user = log_user
+                    st.rerun()
+                else:
+                    st.error("Неверный логин или пароль")
+                    
+    with tab2:
+        with st.form("register_form"):
+            st.subheader("Регистрация")
+            reg_user = st.text_input("Придумай логин")
+            reg_pass = st.text_input("Придумай пароль", type="password")
+            submit_reg = st.form_submit_button("Зарегистрироваться")
+            if submit_reg:
+                if len(reg_user) < 3 or len(reg_pass) < 4:
+                    st.warning("Логин должен быть от 3 символов, пароль от 4.")
+                elif register_user(reg_user, reg_pass):
+                    st.success("Аккаунт создан! Теперь войдите во вкладке 'Вход'.")
+                else:
+                    st.error("Этот логин уже занят.")
     
-    if st.button("Войти / Зарегистрироваться"):
-        if login_input.strip() != "":
-            st.session_state.username = login_input.strip()
-            if not get_all_chats(st.session_state.username):
-                create_chat("Новый чат", st.session_state.username)
-            st.rerun()
-        else:
-            st.warning("Логин не может быть пустым!")
-    st.stop()
+    st.stop() 
+
+# ==========================================
+# 4. ИНИЦИАЛИЗАЦИЯ ДЛЯ ВОШЕДШЕГО ПОЛЬЗОВАТЕЛЯ
+# ==========================================
+current_user = st.session_state.user
 
 if "current_chat" not in st.session_state:
-    user_chats = get_all_chats(st.session_state.username)
-    if not user_chats:
-        create_chat("Новый чат", st.session_state.username)
+    all_chats = get_all_chats(current_user)
+    if not all_chats:
+        create_chat("Новый чат", current_user)
         st.session_state.current_chat = "Новый чат"
     else:
-        st.session_state.current_chat = user_chats[0]
+        st.session_state.current_chat = all_chats[0]
 
 if "attached_image" not in st.session_state:
     st.session_state.attached_image = None
 if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
-
 # ==========================================
-# 4. ФУНКЦИЯ ОТПРАВКИ (С ВИДЕО)
+# 5. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ (С ВИДЕО)
 # ==========================================
 def process_message(prompt, image_file):
-    if len(get_messages(st.session_state.current_chat)) == 0 and "Новый чат" in st.session_state.current_chat:
+    if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:20] + "..." if prompt else "Фото"
-        rename_chat(st.session_state.current_chat, new_title)
+        rename_chat(st.session_state.current_chat, new_title, current_user)
         st.session_state.current_chat = new_title
 
     image_base64 = None
@@ -190,16 +235,16 @@ def process_message(prompt, image_file):
         if image_base64:
             st.image(base64.b64decode(image_base64), width=200)
             
-    save_message(st.session_state.current_chat, "user", display_text, image_base64)
+    save_message(st.session_state.current_chat, current_user, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("KRA ищет видео и анализирует..."):
+        with st.spinner("KRA анализирует..."):
             try:
                 internet_context = ""
                 video_results = []
                 
                 if prompt:
-                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "найди видео"]
+                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
                     if wants_video:
@@ -211,13 +256,13 @@ def process_message(prompt, image_file):
                                     video_results = info['entries']
                         except:
                             video_results = []
-
+                    
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты KiderRUS-AI(KRA), мой личный друг и крутой ИИ-помощник.
+                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и крутой ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -225,7 +270,8 @@ def process_message(prompt, image_file):
 1. Общайся живо, дружелюбно и по делу.
 2. Если вопрос сложный, используй списки.
 3. Обязательно используй эмодзи.
-4. Если я искал видео, плееры появятся под твоим ответом.
+4. Если я искал видео, просто подтверди это, плееры появятся под твоим ответом.
+5. Если я прислал картинку, подробно опиши, что на ней.
 """
                 
                 with GigaChat(
@@ -236,7 +282,7 @@ def process_message(prompt, image_file):
                     verify_ssl_certs=False
                 ) as giga:
                     
-                    current_messages = get_messages(st.session_state.current_chat)
+                    current_messages = get_messages(st.session_state.current_chat, current_user)
                     api_messages = [{"role": "system", "content": secret_instruction}]
                     for msg in current_messages[:-1]:
                         api_messages.append({"role": msg["role"], "content": msg["content"]})
@@ -262,15 +308,17 @@ def process_message(prompt, image_file):
                     st.markdown(answer)
                     
                     if video_results:
+                        st.write("---")
+                        st.write("🎬 **Найденные видео:**")
                         for vid in video_results:
                             title = vid.get('title', 'Видео')
                             vid_id = vid.get('id', '')
                             if vid_id:
                                 st.write(f"**{title}**")
                                 st.video(f"https://www.youtube.com/watch?v={vid_id}")
-                                st.write("---")
+                            st.write("---")
 
-                    save_message(st.session_state.current_chat, "assistant", answer)
+                    save_message(st.session_state.current_chat, current_user, "assistant", answer)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
@@ -279,33 +327,31 @@ def process_message(prompt, image_file):
     st.session_state.uploader_key += 1
     st.rerun()
 
-
 # ==========================================
-# 5. БОКОВАЯ ПАНЕЛЬ
+# 6. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
     st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
-    st.markdown(f"<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Вы вошли как: {st.session_state.username}</p>", unsafe_allow_html=True)
+    st.markdown(f"<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Привет, {current_user}!</p>", unsafe_allow_html=True)
     
     if st.button("🚪 Выйти", use_container_width=True):
-        st.session_state.username = None
+        st.session_state.user = None
         st.rerun()
         
     st.write("---")
-    
     st.header("Мои чаты 💬")
     
     if st.button("➕ Создать новый чат", use_container_width=True):
-        new_chat_name = f"Новый чат {len(get_all_chats(st.session_state.username)) + 1}"
-        create_chat(new_chat_name, st.session_state.username)
+        new_chat_name = f"Новый чат {len(get_all_chats(current_user)) + 1}"
+        create_chat(new_chat_name, current_user)
         st.session_state.current_chat = new_chat_name 
         st.rerun() 
 
     st.write("---")
     
-    chat_names = get_all_chats(st.session_state.username)
+    chat_names = get_all_chats(current_user)
     if not chat_names:
-        create_chat("Новый чат", st.session_state.username)
+        create_chat("Новый чат", current_user)
         chat_names = ["Новый чат"]
         st.session_state.current_chat = "Новый чат"
         
@@ -321,28 +367,27 @@ with st.sidebar:
     
     if st.button("Сохранить имя", use_container_width=True):
         if new_name and new_name != st.session_state.current_chat and new_name not in chat_names:
-            rename_chat(st.session_state.current_chat, new_name)
+            rename_chat(st.session_state.current_chat, new_name, current_user)
             st.session_state.current_chat = new_name
             st.rerun()
 
     st.write("---")
     if st.button("🗑️ Удалить этот чат", use_container_width=True):
-        delete_chat_db(st.session_state.current_chat)
-        remaining_chats = get_all_chats(st.session_state.username)
+        delete_chat_db(st.session_state.current_chat, current_user)
+        remaining_chats = get_all_chats(current_user)
         if remaining_chats:
             st.session_state.current_chat = remaining_chats[0]
         else:
-            create_chat("Новый чат", st.session_state.username)
+            create_chat("Новый чат", current_user)
             st.session_state.current_chat = "Новый чат"
         st.rerun()
 
-
 # ==========================================
-# 6. ОСНОВНОЙ ЭКРАН
+# 7. ОСНОВНОЙ ЭКРАН
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-for msg in get_messages(st.session_state.current_chat):
+for msg in get_messages(st.session_state.current_chat, current_user):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg.get("image_data"):
