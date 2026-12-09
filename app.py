@@ -170,7 +170,7 @@ def delete_chat_db(chat_name, username):
 init_db()
 
 # ==========================================
-# 3. ФУНКЦИИ ПОИСКА (YouTube)
+# 3. ФУНКЦИИ ПОИСКА ВИДЕО
 # ==========================================
 def get_youtube_videos(query):
     try:
@@ -241,7 +241,7 @@ if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 # ==========================================
-# 6. ЛОГИКА ОТПРАВКИ (Текст, Видео, Рисование)
+# 6. ЛОГИКА ОТПРАВКИ (GigaChat Рисует сам!)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -271,7 +271,7 @@ def process_message(prompt, image_file):
                 wants_video = False
                 wants_image = False
                 video_ids_str = None
-                image_url_to_save = None
+                generated_image_base64 = None
                 
                 if prompt:
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
@@ -281,17 +281,31 @@ def process_message(prompt, image_file):
                     wants_image = any(word in prompt.lower() for word in image_keywords)
 
                     if wants_image:
-                        # Очищаем запрос для рисования (убираем слово "нарисуй")
+                        # Очищаем запрос
                         clean_img_query = prompt.lower()
                         for word in ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]:
                             clean_img_query = clean_img_query.replace(word, "")
                         clean_img_query = clean_img_query.strip()
                         if not clean_img_query: 
                             clean_img_query = prompt
-                        
-                        # Генерируем ссылку на картинку через Pollinations
-                        encoded_query = urllib.parse.quote(clean_img_query)
-                        image_url_to_save = f"https://image.pollinations.ai/prompt/{encoded_query}?width=512&height=512&nologo=true"
+                            
+                        try:
+                            # ИСПОЛЬЗУЕМ РОДНУЮ ГЕНЕРАЦИЮ GIGACHAT
+                            with GigaChat(
+                                credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max",
+                                base_url="https://api.giga.chat/v1", verify_ssl_certs=False
+                            ) as giga_img:
+                                img_response = giga_img.images.generate(
+                                    model="GigaChat", 
+                                    prompt=clean_img_query
+                                )
+                                img_url = img_response.data[0].url
+                                
+                                # Скачиваем картинку и сохраняем в базу в Base64 (чтобы не пропала)
+                                img_data = requests.get(img_url).content
+                                generated_image_base64 = base64.b64encode(img_data).decode('utf-8')
+                        except Exception as e:
+                            st.error(f"Ошибка генерации картинки: {e}")
 
                     elif wants_video:
                         clean_query = prompt.lower()
@@ -305,19 +319,29 @@ def process_message(prompt, image_file):
                         if found_videos:
                             video_ids_str = ",".join(found_videos)
                     
-                    # Обычный текстовый поиск (если это не рисование)
                     if not wants_image:
                         search_results = DDGS().text(prompt, max_results=3)
                         if search_results:
                             for res in search_results:
                                 internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                # Промпт для нейросети
-                if wants_image:
-                    secret_instruction = "Ты KRA. Пользователь попросил нарисовать картинку. Просто скажи 'Я рисую для тебя! 🎨' и всё. Картинка появится сама."
-                elif wants_video:
-                    secret_instruction = "Ты KRA. Пользователь попросил видео. Просто скажи 'Смотри, что я нашел для тебя! 🎬' и всё. Плееры появятся сами."
+                if wants_image and generated_image_base64:
+                    answer = "Я нарисовал это специально для тебя! 🎨"
+                    st.markdown(answer)
+                    st.image(base64.b64decode(generated_image_base64), caption="Твоя картинка готова!")
+                    save_message(st.session_state.current_chat, current_user, "assistant", answer, generated_img_url=generated_image_base64)
+                    
+                elif wants_video and video_ids_str:
+                    answer = "Смотри, какие крутые видео я нашел! 🎬"
+                    st.markdown(answer)
+                    vids = video_ids_str.split(",")
+                    for vid in vids:
+                        if vid:
+                            st.video(f"https://www.youtube.com/watch?v={vid}")
+                    save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_ids_str)
+                    
                 else:
+                    # Обычный текстовый ответ, если это не видео и не картинка
                     secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска:
 {internet_context}
@@ -326,53 +350,37 @@ def process_message(prompt, image_file):
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
 """
-                
-                with GigaChat(
-                    credentials=AUTH_KEY, 
-                    scope="GIGACHAT_API_PERS", 
-                    model="GigaChat-2-Max", 
-                    base_url="https://api.giga.chat/v1",
-                    verify_ssl_certs=False
-                ) as giga:
-                    
-                    current_messages = get_messages(st.session_state.current_chat, current_user)
-                    api_messages = [{"role": "system", "content": secret_instruction}]
-                    for msg in current_messages[:-1]:
-                        api_messages.append({"role": msg["role"], "content": msg["content"]})
-                    
-                    final_prompt = prompt if prompt else "Опиши картинку."
-                    user_message = {"role": "user", "content": final_prompt}
+                    with GigaChat(
+                        credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max",
+                        base_url="https://api.giga.chat/v1", verify_ssl_certs=False
+                    ) as giga:
+                        
+                        current_messages = get_messages(st.session_state.current_chat, current_user)
+                        api_messages = [{"role": "system", "content": secret_instruction}]
+                        for msg in current_messages[:-1]:
+                            api_messages.append({"role": msg["role"], "content": msg["content"]})
+                        
+                        final_prompt = prompt if prompt else "Опиши картинку."
+                        user_message = {"role": "user", "content": final_prompt}
 
-                    if image_bytes:
-                        file_obj = io.BytesIO(image_bytes)
-                        file_obj.name = "image.jpg" 
-                        uploaded_file_info = giga.upload_file(file_obj)
-                        user_message["attachments"] = [uploaded_file_info.id_] 
-                    
-                    api_messages.append(user_message)
-                    
-                    response = giga.chat({
-                        "messages": api_messages,
-                        "max_tokens": 800,       
-                        "temperature": 0.7       
-                    })
-                    
-                    answer = response.choices[0].message.content
-                    st.markdown(answer)
-                    
-                    # ВЫВОДИМ ВИДЕО
-                    if video_ids_str:
-                        vids = video_ids_str.split(",")
-                        for vid in vids:
-                            if vid:
-                                st.video(f"https://www.youtube.com/watch?v={vid}")
+                        if image_bytes:
+                            file_obj = io.BytesIO(image_bytes)
+                            file_obj.name = "image.jpg" 
+                            uploaded_file_info = giga.upload_file(file_obj)
+                            user_message["attachments"] = [uploaded_file_info.id_] 
+                        
+                        api_messages.append(user_message)
+                        
+                        response = giga.chat({
+                            "messages": api_messages,
+                            "max_tokens": 800,       
+                            "temperature": 0.7       
+                        })
+                        
+                        answer = response.choices[0].message.content
+                        st.markdown(answer)
+                        save_message(st.session_state.current_chat, current_user, "assistant", answer)
 
-                    # ВЫВОДИМ СГЕНЕРИРОВАННУЮ КАРТИНКУ
-                    if image_url_to_save:
-                        st.image(image_url_to_save, caption="Вот что я нарисовал! 🎨")
-
-                    save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_ids_str, generated_img_url=image_url_to_save)
-                    
             except Exception as e:
                 st.error(f"Ошибка: {e}")
 
@@ -454,7 +462,11 @@ for msg in get_messages(st.session_state.current_chat, current_user):
                     st.video(f"https://www.youtube.com/watch?v={vid}")
                     
         if msg.get("generated_img_url"):
-            st.image(msg["generated_img_url"], caption="Сгенерированная картинка 🎨")
+            # Если в базе лежит Base64 (а не ссылка), мы его декодируем
+            if not msg["generated_img_url"].startswith("http"):
+                st.image(base64.b64decode(msg["generated_img_url"]), caption="Сгенерированная картинка 🎨")
+            else:
+                st.image(msg["generated_img_url"], caption="Сгенерированная картинка 🎨")
 
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
