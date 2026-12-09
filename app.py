@@ -412,4 +412,4 @@ if st.session_state.attached_image is not None:
             process_message("", st.session_state.attached_image)
 
 if prompt := st.chat_input("Спроси что-нибудь или попроси видео..."):
-    process_message(prompt, st.session_state.attached_image)ы
+    process_message(prompt, st.session_state.attached_image)
