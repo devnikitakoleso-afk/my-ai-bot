@@ -1,3 +1,4 @@
 streamlit
 gigachat
 duckduckgo-search
+yt-dlp
