@@ -6,7 +6,7 @@ import io
 import base64
 import hashlib
 import re
-import urllib.parse # Для создания правильных ссылок
+import urllib.parse
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -239,25 +239,24 @@ def process_message(prompt, image_file):
             try:
                 internet_context = ""
                 video_results = []
+                wants_video = False
                 
                 if prompt:
-                    # Расширили список слов для поиска видео
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
                     if wants_video:
                         try:
-                            # Ищем видео через DuckDuckGo (он не блокирует)
                             video_results = DDGS().videos(prompt, max_results=3)
                         except:
                             video_results = []
                     
-                    # Ищем текст
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
+                # ЖЕСТКАЯ ИНСТРУКЦИЯ, ЧТОБЫ ОН НЕ ОТКАЗЫВАЛСЯ
                 secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска:
 {internet_context}
@@ -265,7 +264,7 @@ def process_message(prompt, image_file):
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. Если я искал видео, просто подтверди это. Я сам покажу плееры ниже.
+3. ВАЖНО: Если я прошу видео, НИКОГДА не пиши "я не могу вставлять ссылки" или "я не умею". Просто напиши "Вот видео, которые я нашел:" и ВСЁ. Плееры появятся автоматически ниже твоего сообщения.
 """
                 
                 with GigaChat(
@@ -301,7 +300,7 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    # --- ВЫВОДИМ ВИДЕО ---
+                    # --- ПРИНУДИТЕЛЬНЫЙ ВЫВОД ВИДЕО ---
                     if wants_video:
                         st.write("---")
                         if video_results:
@@ -310,9 +309,7 @@ def process_message(prompt, image_file):
                                 title = vid.get('title', 'Видео')
                                 url = vid.get('content', '')
                                 
-                                # Ищем ID для встраивания YouTube
                                 yt_match = re.search(r'(?:v=|\/)([0-9A-Za-z_-]{11}).*', url)
-                                
                                 if yt_match:
                                     vid_id = yt_match.group(1)
                                     st.write(f"**{title}**")
@@ -320,10 +317,10 @@ def process_message(prompt, image_file):
                                 else:
                                     st.markdown(f"▶️ [{title}]({url})")
                         else:
-                            # Если поиск не дал результатов, даем ссылку на YouTube
-                            st.write("Я не нашел конкретное видео, но вот прямая ссылка на поиск:")
+                            # Страховка: если поиск не сработал, даем кнопку на YouTube
+                            st.write("Не удалось найти конкретные ролики, но ты можешь посмотреть их на YouTube по этой ссылке:")
                             search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(prompt)}"
-                            st.markdown(f"[▶️ Нажми сюда, чтобы посмотреть видео в YouTube]({search_url})")
+                            st.link_button("▶️ Открыть поиск видео в YouTube", search_url, use_container_width=True)
 
                     save_message(st.session_state.current_chat, current_user, "assistant", answer)
                     
@@ -415,4 +412,4 @@ if st.session_state.attached_image is not None:
             process_message("", st.session_state.attached_image)
 
 if prompt := st.chat_input("Спроси что-нибудь или попроси видео..."):
-    process_message(prompt, st.session_state.attached_image)
+    process_message(prompt, st.session_state.attached_image)ы
