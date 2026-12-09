@@ -68,7 +68,7 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ
+# 2. БАЗА ДАННЫХ (Теперь с колонкой video_url)
 # ==========================================
 DB_NAME = 'kra_database.db' 
 
@@ -77,7 +77,13 @@ def init_db():
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT, PRIMARY KEY (name, username))''')
-    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT)''')
+    # Добавили колонку video_url
+    c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT, video_url TEXT)''')
+    try:
+        c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
+        c.execute("ALTER TABLE messages ADD COLUMN video_url TEXT")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     conn.close()
 
@@ -124,17 +130,17 @@ def create_chat(chat_name, username):
 def get_messages(chat_name, username):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("SELECT role, content, image_data FROM messages WHERE chat_name = ? AND username = ?", (chat_name, username))
+    c.execute("SELECT role, content, image_data, video_url FROM messages WHERE chat_name = ? AND username = ?", (chat_name, username))
     msgs = []
     for row in c.fetchall():
-        msgs.append({"role": row[0], "content": row[1], "image_data": row[2]})
+        msgs.append({"role": row[0], "content": row[1], "image_data": row[2], "video_url": row[3]})
     conn.close()
     return msgs
 
-def save_message(chat_name, username, role, content, image_data=None):
+def save_message(chat_name, username, role, content, image_data=None, video_url=None):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute("INSERT INTO messages (chat_name, username, role, content, image_data) VALUES (?, ?, ?, ?, ?)", (chat_name, username, role, content, image_data))
+    c.execute("INSERT INTO messages (chat_name, username, role, content, image_data, video_url) VALUES (?, ?, ?, ?, ?, ?)", (chat_name, username, role, content, image_data, video_url))
     conn.commit()
     conn.close()
 
@@ -239,17 +245,28 @@ def process_message(prompt, image_file):
             try:
                 internet_context = ""
                 wants_video = False
+                video_url_to_save = None
                 
                 if prompt:
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
+
+                    if wants_video:
+                        # Создаем прямую ссылку на поиск YouTube (без участия ИИ)
+                        clean_query = prompt.lower()
+                        for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о"]:
+                            clean_query = clean_query.replace(word, "")
+                        clean_query = clean_query.strip()
+                        if not clean_query: 
+                            clean_query = prompt
+                        video_url_to_save = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean_query)}"
                     
+                    # Обычный текстовый поиск
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                # ЖЕСТКАЯ ИНСТРУКЦИЯ
                 secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска:
 {internet_context}
@@ -257,7 +274,7 @@ def process_message(prompt, image_file):
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. ВАЖНО: Если я прошу видео, НИКОГДА не пиши инструкции по поиску. Просто напиши "Секунду, ищу видео для тебя! 🎬" и ВСЁ. Код сам покажет кнопку ниже.
+3. Если я прошу видео, просто напиши "Сейчас найду для тебя видео! 🎬". НЕ ПИШИ никаких инструкций.
 """
                 
                 with GigaChat(
@@ -293,26 +310,13 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    # --- СУПЕР-НАДЕЖНЫЙ ВЫВОД ВИДЕО ---
-                    # Если пользователь попросил видео, мы ВСЕГДА даем кнопку на YouTube
-                    if wants_video:
+                    # Показываем кнопку
+                    if video_url_to_save:
                         st.write("---")
-                        # Очищаем запрос от лишних слов (типа "найди видео")
-                        clean_query = prompt.lower()
-                        for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о"]:
-                            clean_query = clean_query.replace(word, "")
-                        clean_query = clean_query.strip()
-                        
-                        if not clean_query:
-                            clean_query = prompt # Если всё стерлось, возвращаем как было
-                            
-                        # Создаем прямую ссылку на поиск в YouTube
-                        search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean_query)}"
-                        
-                        st.info(f"🎬 **Вот видео по запросу «{clean_query}»:**")
-                        st.link_button("▶️ Смотреть видео на YouTube", search_url, use_container_width=True)
+                        st.link_button("▶️ Смотреть видео на YouTube", video_url_to_save, use_container_width=True)
 
-                    save_message(st.session_state.current_chat, current_user, "assistant", answer)
+                    # СОХРАНЯЕМ ССЫЛКУ В БАЗУ, ЧТОБЫ ОНА НЕ ИСЧЕЗЛА
+                    save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_url_to_save)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
@@ -377,7 +381,7 @@ with st.sidebar:
         st.rerun()
 
 # ==========================================
-# 7. ОСНОВНОЙ ЭКРАН
+# 7. ОСНОВНОЙ ЭКРАН (ИСТОРИЯ)
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
@@ -386,6 +390,11 @@ for msg in get_messages(st.session_state.current_chat, current_user):
         st.markdown(msg["content"])
         if msg.get("image_data"):
             st.image(base64.b64decode(msg["image_data"]), width=200)
+            
+        # ВОТ ОНО! Если в истории есть ссылка на видео, мы показываем кнопку!
+        if msg.get("video_url"):
+            st.write("---")
+            st.link_button("▶️ Смотреть видео на YouTube", msg["video_url"], use_container_width=True)
 
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
