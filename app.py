@@ -7,6 +7,7 @@ import base64
 import hashlib
 import re
 import urllib.parse
+import requests
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -78,19 +79,14 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT, PRIMARY KEY (name, username))''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT, video_url TEXT)''')
-    
-    # Безопасное добавление колонки image_data
     try:
         c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
     except sqlite3.OperationalError:
         pass
-        
-    # Безопасное добавление колонки video_url
     try:
         c.execute("ALTER TABLE messages ADD COLUMN video_url TEXT")
     except sqlite3.OperationalError:
         pass
-        
     conn.commit()
     conn.close()
 
@@ -170,7 +166,30 @@ def delete_chat_db(chat_name, username):
 init_db()
 
 # ==========================================
-# 3. АВТОРИЗАЦИЯ
+# 3. ФУНКЦИЯ ПОИСКА ВИДЕО НА YOUTUBE
+# ==========================================
+def get_youtube_videos(query):
+    """Ищет видео на YouTube и возвращает список ID"""
+    try:
+        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+        response = requests.get(url, headers=headers, timeout=5)
+        
+        # Вытаскиваем ID видео из кода страницы
+        video_ids = re.findall(r'"videoId":"([0-9A-Za-z_-]{11})"', response.text)
+        
+        # Убираем дубликаты, сохраняя порядок
+        unique_ids = []
+        for vid in video_ids:
+            if vid not in unique_ids:
+                unique_ids.append(vid)
+        
+        return unique_ids[:3] # Возвращаем первые 3 видео
+    except:
+        return []
+
+# ==========================================
+# 4. АВТОРИЗАЦИЯ
 # ==========================================
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -206,7 +225,7 @@ if st.session_state.user is None:
     st.stop() 
 
 # ==========================================
-# 4. ИНИЦИАЛИЗАЦИЯ
+# 5. ИНИЦИАЛИЗАЦИЯ
 # ==========================================
 current_user = st.session_state.user
 
@@ -224,7 +243,7 @@ if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 # ==========================================
-# 5. ЛОГИКА ОТПРАВКИ
+# 6. ЛОГИКА ОТПРАВКИ
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -248,25 +267,32 @@ def process_message(prompt, image_file):
     save_message(st.session_state.current_chat, current_user, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("KRA ищет информацию..."):
+        with st.spinner("KRA ищет видео..."):
             try:
                 internet_context = ""
                 wants_video = False
-                video_url_to_save = None
+                video_ids_str = None
                 
                 if prompt:
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
                     if wants_video:
+                        # Очищаем запрос
                         clean_query = prompt.lower()
-                        for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о"]:
+                        for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о", "дай"]:
                             clean_query = clean_query.replace(word, "")
                         clean_query = clean_query.strip()
                         if not clean_query: 
                             clean_query = prompt
-                        video_url_to_save = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean_query)}"
+                        
+                        # Ищем настоящие видео
+                        found_videos = get_youtube_videos(clean_query)
+                        if found_videos:
+                            # Сохраняем ID видео через запятую
+                            video_ids_str = ",".join(found_videos)
                     
+                    # Обычный текстовый поиск
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
@@ -279,7 +305,7 @@ def process_message(prompt, image_file):
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. Если я прошу видео, просто напиши "Сейчас найду для тебя видео! 🎬". НЕ ПИШИ никаких инструкций.
+3. Если я прошу видео, напиши "Смотри, что я нашел для тебя! 🎬". НЕ ПИШИ никаких инструкций.
 """
                 
                 with GigaChat(
@@ -315,11 +341,14 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    if video_url_to_save:
-                        st.write("---")
-                        st.link_button("▶️ Смотреть видео на YouTube", video_url_to_save, use_container_width=True)
+                    # ВЫВОДИМ ВИДЕО (если нашли)
+                    if video_ids_str:
+                        vids = video_ids_str.split(",")
+                        for vid in vids:
+                            if vid:
+                                st.video(f"https://www.youtube.com/watch?v={vid}")
 
-                    save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_url_to_save)
+                    save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_ids_str)
                     
             except Exception as e:
                 st.error(f"Ошибка: {e}")
@@ -329,7 +358,7 @@ def process_message(prompt, image_file):
     st.rerun()
 
 # ==========================================
-# 6. БОКОВАЯ ПАНЕЛЬ
+# 7. БОКОВАЯ ПАНЕЛЬ
 # ==========================================
 with st.sidebar:
     st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
@@ -384,7 +413,7 @@ with st.sidebar:
         st.rerun()
 
 # ==========================================
-# 7. ОСНОВНОЙ ЭКРАН
+# 8. ОСНОВНОЙ ЭКРАН
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
@@ -394,9 +423,12 @@ for msg in get_messages(st.session_state.current_chat, current_user):
         if msg.get("image_data"):
             st.image(base64.b64decode(msg["image_data"]), width=200)
             
+        # Показываем видео из истории
         if msg.get("video_url"):
-            st.write("---")
-            st.link_button("▶️ Смотреть видео на YouTube", msg["video_url"], use_container_width=True)
+            vids = msg["video_url"].split(",")
+            for vid in vids:
+                if vid:
+                    st.video(f"https://www.youtube.com/watch?v={vid}")
 
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
