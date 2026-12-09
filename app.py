@@ -6,9 +6,9 @@ import io
 import base64
 import hashlib
 import re
+import urllib.parse # Для создания правильных ссылок
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
-import yt_dlp
 
 # ==========================================
 # 1. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
@@ -68,7 +68,7 @@ st.markdown("""
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (Пользователи + Чаты)
+# 2. БАЗА ДАННЫХ
 # ==========================================
 DB_NAME = 'kra_database.db' 
 
@@ -157,7 +157,7 @@ def delete_chat_db(chat_name, username):
 init_db()
 
 # ==========================================
-# 3. АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ (С ПАРОЛЯМИ)
+# 3. АВТОРИЗАЦИЯ
 # ==========================================
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -168,7 +168,6 @@ if st.session_state.user is None:
     
     with tab1:
         with st.form("login_form"):
-            st.subheader("Вход")
             log_user = st.text_input("Логин")
             log_pass = st.text_input("Пароль", type="password")
             submit_login = st.form_submit_button("Войти")
@@ -181,22 +180,20 @@ if st.session_state.user is None:
                     
     with tab2:
         with st.form("register_form"):
-            st.subheader("Регистрация")
             reg_user = st.text_input("Придумай логин")
             reg_pass = st.text_input("Придумай пароль", type="password")
             submit_reg = st.form_submit_button("Зарегистрироваться")
             if submit_reg:
                 if len(reg_user) < 3 or len(reg_pass) < 4:
-                    st.warning("Логин должен быть от 3 символов, пароль от 4.")
+                    st.warning("Логин от 3 символов, пароль от 4.")
                 elif register_user(reg_user, reg_pass):
-                    st.success("Аккаунт создан! Теперь войдите во вкладке 'Вход'.")
+                    st.success("Аккаунт создан! Войдите во вкладке 'Вход'.")
                 else:
                     st.error("Этот логин уже занят.")
-    
     st.stop() 
 
 # ==========================================
-# 4. ИНИЦИАЛИЗАЦИЯ ДЛЯ ВОШЕДШЕГО ПОЛЬЗОВАТЕЛЯ
+# 4. ИНИЦИАЛИЗАЦИЯ
 # ==========================================
 current_user = st.session_state.user
 
@@ -214,7 +211,7 @@ if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 # ==========================================
-# 5. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ (С ВИДЕО)
+# 5. ЛОГИКА ОТПРАВКИ (С ВИДЕО)
 # ==========================================
 def process_message(prompt, image_file):
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
@@ -238,40 +235,37 @@ def process_message(prompt, image_file):
     save_message(st.session_state.current_chat, current_user, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("KRA анализирует..."):
+        with st.spinner("KRA ищет информацию..."):
             try:
                 internet_context = ""
                 video_results = []
                 
                 if prompt:
-                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка"]
+                    # Расширили список слов для поиска видео
+                    video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
 
                     if wants_video:
                         try:
-                            ydl_opts = {'quiet': True, 'extract_flat': True, 'default_search': 'ytsearch3'}
-                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                                info = ydl.extract_info(prompt, download=False)
-                                if 'entries' in info:
-                                    video_results = info['entries']
+                            # Ищем видео через DuckDuckGo (он не блокирует)
+                            video_results = DDGS().videos(prompt, max_results=3)
                         except:
                             video_results = []
                     
+                    # Ищем текст
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и крутой ИИ-помощник.
-Вот результаты поиска из интернета:
+                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
+Вот результаты поиска:
 {internet_context}
 
 Твои правила:
-1. Общайся живо, дружелюбно и по делу.
-2. Если вопрос сложный, используй списки.
-3. Обязательно используй эмодзи.
-4. Если я искал видео, просто подтверди это, плееры появятся под твоим ответом.
-5. Если я прислал картинку, подробно опиши, что на ней.
+1. Общайся живо и дружелюбно.
+2. Обязательно используй эмодзи.
+3. Если я искал видео, просто подтверди это. Я сам покажу плееры ниже.
 """
                 
                 with GigaChat(
@@ -287,7 +281,7 @@ def process_message(prompt, image_file):
                     for msg in current_messages[:-1]:
                         api_messages.append({"role": msg["role"], "content": msg["content"]})
                     
-                    final_prompt = prompt if prompt else "Опиши эту картинку."
+                    final_prompt = prompt if prompt else "Опиши картинку."
                     user_message = {"role": "user", "content": final_prompt}
 
                     if image_bytes:
@@ -307,16 +301,29 @@ def process_message(prompt, image_file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
                     
-                    if video_results:
+                    # --- ВЫВОДИМ ВИДЕО ---
+                    if wants_video:
                         st.write("---")
-                        st.write("🎬 **Найденные видео:**")
-                        for vid in video_results:
-                            title = vid.get('title', 'Видео')
-                            vid_id = vid.get('id', '')
-                            if vid_id:
-                                st.write(f"**{title}**")
-                                st.video(f"https://www.youtube.com/watch?v={vid_id}")
-                            st.write("---")
+                        if video_results:
+                            st.write("🎬 **Найденные видео:**")
+                            for vid in video_results:
+                                title = vid.get('title', 'Видео')
+                                url = vid.get('content', '')
+                                
+                                # Ищем ID для встраивания YouTube
+                                yt_match = re.search(r'(?:v=|\/)([0-9A-Za-z_-]{11}).*', url)
+                                
+                                if yt_match:
+                                    vid_id = yt_match.group(1)
+                                    st.write(f"**{title}**")
+                                    st.video(f"https://www.youtube.com/watch?v={vid_id}")
+                                else:
+                                    st.markdown(f"▶️ [{title}]({url})")
+                        else:
+                            # Если поиск не дал результатов, даем ссылку на YouTube
+                            st.write("Я не нашел конкретное видео, но вот прямая ссылка на поиск:")
+                            search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(prompt)}"
+                            st.markdown(f"[▶️ Нажми сюда, чтобы посмотреть видео в YouTube]({search_url})")
 
                     save_message(st.session_state.current_chat, current_user, "assistant", answer)
                     
