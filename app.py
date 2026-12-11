@@ -54,26 +54,26 @@ st.markdown("""
         [data-testid="stChatInput"] textarea { color: #000000 !important; caret-color: #000000 !important; } /* Черный текст внутри */
         [data-testid="stChatInput"] textarea::placeholder { color: #64748b !important; opacity: 1 !important; } /* Серый текст-подсказка */
 
-        /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ ВНИЗУ (приклеиваем ее к полу) */
-        [data-testid="stBottom"] [data-testid="stFileUploader"] {
-            position: fixed; bottom: 17px; left: calc(50% - 370px); z-index: 9999; /* Приклеиваем вниз слева от поля ввода */
+        /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ ВНИЗУ (возвращаем ее на место!) */
+        [data-testid="stFileUploader"] {
+            position: fixed; bottom: 17px; left: calc(50% - 370px); z-index: 9999;
             width: 45px; height: 45px; min-height: 45px; background: transparent !important; border: none !important; padding: 0 !important;
         }
-        [data-testid="stBottom"] [data-testid="stFileUploaderDropzone"] { min-height: 45px !important; padding: 0 !important; background: transparent !important; border: none !important; }
+        [data-testid="stFileUploaderDropzone"] { min-height: 45px !important; padding: 0 !important; background: transparent !important; border: none !important; }
         /* Прячем стандартные надписи "Drag and drop" */
-        [data-testid="stBottom"] [data-testid="stFileUploaderDropzoneInstructions"], 
-        [data-testid="stBottom"] [data-testid="stFileUploader"] label, 
-        [data-testid="stBottom"] [data-testid="stFileUploader"] button span { display: none !important; }
+        [data-testid="stFileUploaderDropzoneInstructions"], 
+        [data-testid="stFileUploader"] label, 
+        [data-testid="stFileUploader"] button span { display: none !important; }
         /* Рисуем круглую белую кнопку со скрепкой */
-        [data-testid="stBottom"] [data-testid="stFileUploader"] button {
+        [data-testid="stFileUploader"] button {
             width: 45px !important; height: 45px !important; border-radius: 50% !important; background-color: #ffffff !important; 
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
             background-size: 60% !important; background-position: center !important; background-repeat: no-repeat !important;
             border: 2px solid #fde047 !important; box-shadow: 0 4px 6px rgba(0,0,0,0.3) !important; color: transparent !important; font-size: 0 !important; padding: 0 !important; margin: 0 !important; transition: transform 0.2s;
         }
-        [data-testid="stBottom"] [data-testid="stFileUploader"] button:hover { transform: scale(1.1); }
+        [data-testid="stFileUploader"] button:hover { transform: scale(1.1); }
 
-        /* 9. ВОЗВРАЩАЕМ НОРМАЛЬНЫЙ ВИД ЗАГРУЗЧИКУ ДОКУМЕНТОВ В БОКОВОЙ ПАНЕЛИ (чтобы он не был невидимым) */
+        /* 9. ВОЗВРАЩАЕМ НОРМАЛЬНЫЙ ВИД ЗАГРУЗЧИКУ ДОКУМЕНТОВ В БОКОВОЙ ПАНЕЛИ */
         [data-testid="stSidebar"] [data-testid="stFileUploader"] {
             position: relative !important; bottom: auto !important; left: auto !important;
             width: 100% !important; height: auto !important; min-height: auto !important;
@@ -282,7 +282,7 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# 6. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ (САМАЯ ВАЖНАЯ ЧАСТЬ)
+# 6. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ
 # ==========================================
 def process_message(prompt, image_file, doc_file=None):
     # Если это первое сообщение в новом чате, переименовываем чат
@@ -523,4 +523,4 @@ if st.session_state.attached_image is not None:
 
 # Поле ввода текста (чат-инпут)
 if prompt := st.chat_input("Спроси что-нибудь или загрузи документ слева..."):
-    process_message(prompt, st.session_state.attached_image, uploaded_doc) 
+    process_message(prompt, st.session_state.attached_image, uploaded_doc)
