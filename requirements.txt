@@ -2,4 +2,4 @@ streamlit
 gigachat
 duckduckgo-search
 pypdf
-python-doc
+python-docx
