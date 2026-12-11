@@ -439,9 +439,9 @@ with st.sidebar:
     uploaded_doc = st.file_uploader("PDF, Word или TXT", type=["pdf", "docx", "txt"])
     if uploaded_doc:
         st.success("Документ прикреплен!")
-        # НОВАЯ КНОПКА ДЛЯ БЫСТРОЙ ОТПРАВКИ
         if st.button("📤 Отправить документ ИИ", use_container_width=True):
-            process_message("Сделай краткий конспект или анализ этого документа.", None, uploaded_doc)
+            st.session_state.send_doc_signal = True
+            st.rerun()
         
     st.write("---")
     st.header("Мои чаты 💬")
@@ -525,5 +525,10 @@ if st.session_state.attached_image is not None:
         if st.button("📤 Отправить фото"): process_message("", st.session_state.attached_image, uploaded_doc)
 
 # Поле ввода текста (чат-инпут)
+# Проверяем, была ли нажата кнопка в боковой панели
+if st.session_state.get("send_doc_signal", False) and uploaded_doc:
+    st.session_state.send_doc_signal = False # Сбрасываем кнопку
+    process_message("Сделай краткий конспект или анализ этого документа.", None, uploaded_doc)
+
 if prompt := st.chat_input("Спроси что-нибудь или загрузи документ слева..."):
     process_message(prompt, st.session_state.attached_image, uploaded_doc)
