@@ -439,6 +439,9 @@ with st.sidebar:
     uploaded_doc = st.file_uploader("PDF, Word или TXT", type=["pdf", "docx", "txt"])
     if uploaded_doc:
         st.success("Документ прикреплен!")
+        # НОВАЯ КНОПКА ДЛЯ БЫСТРОЙ ОТПРАВКИ
+        if st.button("📤 Отправить документ ИИ", use_container_width=True):
+            process_message("Сделай краткий конспект или анализ этого документа.", None, uploaded_doc)
         
     st.write("---")
     st.header("Мои чаты 💬")
