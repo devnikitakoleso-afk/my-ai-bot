@@ -8,6 +8,8 @@ import hashlib
 import re
 import urllib.parse
 import requests
+import pypdf
+import docx
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -160,7 +162,7 @@ def delete_chat_db(chat_name, username):
 init_db()
 
 # ==========================================
-# 3. ФУНКЦИИ ПОИСКА ВИДЕО
+# 3. ФУНКЦИИ (Видео и Документы)
 # ==========================================
 def get_youtube_videos(query):
     try:
@@ -173,6 +175,23 @@ def get_youtube_videos(query):
             if vid not in unique_ids: unique_ids.append(vid)
         return unique_ids[:3]
     except: return []
+
+def extract_text_from_file(uploaded_file):
+    text = ""
+    try:
+        if uploaded_file.name.endswith('.pdf'):
+            pdf_reader = pypdf.PdfReader(uploaded_file)
+            for page in pdf_reader.pages:
+                text += page.extract_text() + "\n"
+        elif uploaded_file.name.endswith('.docx'):
+            doc = docx.Document(uploaded_file)
+            for para in doc.paragraphs:
+                text += para.text + "\n"
+        elif uploaded_file.name.endswith('.txt'):
+            text = uploaded_file.getvalue().decode('utf-8')
+    except Exception as e:
+        st.error(f"Ошибка при чтении файла: {e}")
+    return text
 
 # ==========================================
 # 4. АВТОРИЗАЦИЯ
@@ -217,11 +236,11 @@ if "attached_image" not in st.session_state: st.session_state.attached_image = N
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# 6. ЛОГИКА ОТПРАВКИ (СНАЧАЛА ТЕКСТ, ПОТОМ КАРТИНКА/ВИДЕО)
+# 6. ЛОГИКА ОТПРАВКИ
 # ==========================================
-def process_message(prompt, image_file):
+def process_message(prompt, image_file, doc_file=None):
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
-        new_title = prompt[:20] + "..." if prompt else "Фото"
+        new_title = prompt[:20] + "..." if prompt else "Фото/Файл"
         rename_chat(st.session_state.current_chat, new_title, current_user)
         st.session_state.current_chat = new_title
 
@@ -231,20 +250,25 @@ def process_message(prompt, image_file):
         image_bytes = image_file.getvalue()
         image_base64 = base64.b64encode(image_bytes).decode('utf-8')
 
-    display_text = prompt if prompt else "Вот картинка."
+    display_text = prompt if prompt else "Вот файл."
     with st.chat_message("user"):
         st.markdown(display_text)
         if image_base64: st.image(base64.b64decode(image_base64), width=200)
     save_message(st.session_state.current_chat, current_user, "user", display_text, image_base64)
 
     with st.chat_message("assistant"):
-        with st.spinner("KRA думает..."):
+        with st.spinner("KRA читает документы и думает..."):
             try:
                 internet_context = ""
                 wants_video = False
                 wants_image = False
                 video_ids_str = None
                 generated_image_base64 = None
+                document_text = ""
+
+                # Читаем документ, если он прикреплен
+                if doc_file:
+                    document_text = extract_text_from_file(doc_file)
                 
                 if prompt:
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
@@ -252,20 +276,24 @@ def process_message(prompt, image_file):
                     image_keywords = ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]
                     wants_image = any(word in prompt.lower() for word in image_keywords)
 
-                    # 1. СНАЧАЛА ИЩЕМ ИНФУ И ГЕНЕРИРУЕМ ТЕКСТ (ВСЕГДА)
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
+                    # Формируем инструкцию с текстом документа
                     secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
-Вот результаты поиска:
+Вот результаты поиска из интернета:
 {internet_context}
+
+А ВОТ ТЕКСТ ДОКУМЕНТА, КОТОРЫЙ ПРИСЛАЛ ПОЛЬЗОВАТЕЛЬ:
+{document_text}
 
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. Если я прошу нарисовать или найти видео, обязательно сначала ответь текстом (например: "Сейчас нарисую!"), а потом уже появится медиа.
+3. Если есть текст документа, используй его для ответа (например, сделай конспект или найди ответ).
+4. Если я прошу нарисовать или найти видео, сначала ответь текстом, потом появится медиа.
 """
                     with GigaChat(
                         credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max",
@@ -283,26 +311,23 @@ def process_message(prompt, image_file):
                             user_message["attachments"] = [uploaded_file_info.id_] 
                         
                         api_messages.append(user_message)
-                        response = giga.chat({"messages": api_messages, "max_tokens": 800, "temperature": 0.7})
+                        response = giga.chat({"messages": api_messages, "max_tokens": 1500, "temperature": 0.7})
                         answer = response.choices[0].message.content
-                        st.markdown(answer) # ВЫВОДИМ ТЕКСТ
+                        st.markdown(answer)
 
-                    # 2. ЕСЛИ НАДО, ДЕЛАЕМ КАРТИНКУ
+                    # Генерация картинок и видео (как было раньше)
                     if wants_image:
                         clean_img_query = prompt.lower()
                         for word in ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]:
                             clean_img_query = clean_img_query.replace(word, "")
-                        clean_img_query = clean_img_query.strip()
-                        if not clean_img_query: clean_img_query = prompt
+                        clean_img_query = clean_img_query.strip() or prompt
 
-                        # Пробуем GigaChat
                         try:
                             with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max", base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga_img:
                                 img_response = giga_img.images.generate(model="GigaChat", prompt=clean_img_query)
                                 img_data = requests.get(img_response.data[0].url).content
                                 generated_image_base64 = base64.b64encode(img_data).decode('utf-8')
                         except:
-                            # Пробуем Pollinations
                             try:
                                 with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max", base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga_trans:
                                     trans_resp = giga_trans.chat({"messages": [{"role": "user", "content": f"Translate to English, return ONLY translation: {clean_img_query}"}]})
@@ -315,19 +340,16 @@ def process_message(prompt, image_file):
                         if generated_image_base64:
                             st.image(base64.b64decode(generated_image_base64), caption="Твоя картинка готова!")
 
-                    # 3. ЕСЛИ НАДО, ИЩЕМ ВИДЕО
                     elif wants_video:
                         clean_query = prompt.lower()
                         for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о", "дай"]:
                             clean_query = clean_query.replace(word, "")
-                        clean_query = clean_query.strip()
-                        if not clean_query: clean_query = prompt
+                        clean_query = clean_query.strip() or prompt
                         
                         found_videos = get_youtube_videos(clean_query)
                         if found_videos:
                             video_ids_str = ",".join(found_videos)
-                            vids = video_ids_str.split(",")
-                            for vid in vids:
+                            for vid in video_ids_str.split(","):
                                 if vid: st.video(f"https://www.youtube.com/watch?v={vid}")
 
                     save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_ids_str, generated_img_url=generated_image_base64)
@@ -349,6 +371,14 @@ with st.sidebar:
     if st.button("🚪 Выйти", use_container_width=True):
         st.session_state.user = None
         st.rerun()
+        
+    st.write("---")
+    
+    # НОВАЯ КНОПКА ЗАГРУЗКИ ДОКУМЕНТА
+    st.subheader("📚 Загрузить документ")
+    uploaded_doc = st.file_uploader("PDF, Word или TXT", type=["pdf", "docx", "txt"], label_visibility="collapsed")
+    if uploaded_doc:
+        st.success("Документ прикреплен!")
         
     st.write("---")
     st.header("Мои чаты 💬")
@@ -409,6 +439,7 @@ for msg in get_messages(st.session_state.current_chat, current_user):
             if not msg["generated_img_url"].startswith("http"): st.image(base64.b64decode(msg["generated_img_url"]), caption="Сгенерированная картинка 🎨")
             else: st.image(msg["generated_img_url"], caption="Сгенерированная картинка 🎨")
 
+# Скрепка для картинок (внизу)
 uploaded_file = st.file_uploader("", type=["jpg", "jpeg", "png"], label_visibility="collapsed", key=f"up_{st.session_state.uploader_key}")
 
 if uploaded_file is not None: st.session_state.attached_image = uploaded_file
@@ -418,7 +449,7 @@ if st.session_state.attached_image is not None:
     with col1: st.image(st.session_state.attached_image, width=100)
     with col2:
         st.write("Картинка прикреплена")
-        if st.button("📤 Отправить фото"): process_message("", st.session_state.attached_image)
+        if st.button("📤 Отправить фото"): process_message("", st.session_state.attached_image, uploaded_doc)
 
-if prompt := st.chat_input("Спроси что-нибудь, попроси видео или скажи 'нарисуй'..."):
-    process_message(prompt, st.session_state.attached_image)
+if prompt := st.chat_input("Спроси что-нибудь или загрузи документ слева..."):
+    process_message(prompt, st.session_state.attached_image, uploaded_doc)
