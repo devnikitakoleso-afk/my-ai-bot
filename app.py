@@ -10,6 +10,9 @@ import urllib.parse
 import requests
 import pypdf
 import docx
+import uuid
+import subprocess
+import sys
 from gigachat import GigaChat
 from duckduckgo_search import DDGS
 
@@ -36,6 +39,19 @@ st.markdown("""
         }
         [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] span { color: #fde047 !important; }
         
+        /* Стили для блоков кода, чтобы подсветка не ломалась из-за желтого текста */
+        [data-testid="stChatMessage"] pre {
+            background-color: #1e1b4b !important;
+            border: 1px solid #ec4899 !important;
+            border-radius: 10px !important;
+        }
+        [data-testid="stChatMessage"] pre code {
+            color: #fde047 !important;
+        }
+        [data-testid="stChatMessage"] pre span {
+            color: #38bdf8 !important; /* Голубой цвет для элементов кода */
+        }
+        
         /* 5. КНОПКИ */
         .stButton>button {
             background: linear-gradient(90deg, #ec4899, #9333ea); color: white !important; border-radius: 12px; border: none; font-weight: bold; transition: transform 0.2s;
@@ -51,7 +67,7 @@ st.markdown("""
         [data-testid="stChatInput"] textarea { color: #000000 !important; caret-color: #000000 !important; }
         [data-testid="stChatInput"] textarea::placeholder { color: #64748b !important; opacity: 1 !important; }
 
-        /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ (одна на всё) */
+        /* 8. МАГИЯ ДЛЯ КНОПКИ-СКРЕПКИ ВНИЗУ */
         [data-testid="stFileUploader"] {
             position: fixed; bottom: 17px; left: calc(50% - 370px); z-index: 9999;
             width: 45px; height: 45px; min-height: 45px; background: transparent !important; border: none !important; padding: 0 !important;
@@ -70,19 +86,23 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
+# Берем секретный ключ от GigaChat
 AUTH_KEY = st.secrets["AUTH_KEY"]
 
 # ==========================================
-# 2. БАЗА ДАННЫХ (SQLite)
+# 2. БАЗА ДАННЫХ (SQLite) С ТОКЕНАМИ
 # ==========================================
 DB_NAME = 'kra_database.db' 
 
+# Создаем таблицы при старте и добавляем колонку session_token для запоминания входа
 def init_db():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT, session_token TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT, PRIMARY KEY (name, username))''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT, video_url TEXT, generated_img_url TEXT)''')
+    try: c.execute("ALTER TABLE users ADD COLUMN session_token TEXT")
+    except: pass
     try: c.execute("ALTER TABLE messages ADD COLUMN image_data TEXT")
     except: pass
     try: c.execute("ALTER TABLE messages ADD COLUMN video_url TEXT")
@@ -92,9 +112,11 @@ def init_db():
     conn.commit()
     conn.close()
 
+# Хешируем пароль
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
 
+# Регистрация
 def register_user(username, password):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
@@ -107,6 +129,7 @@ def register_user(username, password):
     conn.close()
     return success
 
+# Проверка логина и пароля
 def authenticate_user(username, password):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
@@ -115,6 +138,26 @@ def authenticate_user(username, password):
     conn.close()
     return row and row[0] == hash_password(password)
 
+# Создаем токен при входе, чтобы не входить заново после обновления страницы
+def create_session_token(username):
+    token = str(uuid.uuid4())
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("UPDATE users SET session_token = ? WHERE username = ?", (token, username))
+    conn.commit()
+    conn.close()
+    return token
+
+# Ищем пользователя по токену из ссылки
+def get_user_by_token(token):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT username FROM users WHERE session_token = ?", (token,))
+    row = c.fetchone()
+    conn.close()
+    return row[0] if row else None
+
+# Работа с чатами и сообщениями
 def get_all_chats(username):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
@@ -164,7 +207,7 @@ def delete_chat_db(chat_name, username):
 init_db()
 
 # ==========================================
-# 3. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# 3. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (Видео, Документы, Код)
 # ==========================================
 def get_youtube_videos(query):
     try:
@@ -178,7 +221,6 @@ def get_youtube_videos(query):
         return unique_ids[:3]
     except: return []
 
-# Извлекаем текст из документа
 def extract_text_from_file(uploaded_file):
     text = ""
     try:
@@ -196,14 +238,65 @@ def extract_text_from_file(uploaded_file):
         st.error(f"Ошибка при чтении файла: {e}")
     return text
 
+# Красиво рисуем ответ ИИ: обычный текст через markdown, а блоки ```python``` через st.code
+def render_assistant_content(text):
+    pattern = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL)
+    matches = list(pattern.finditer(text))
+    if not matches:
+        st.markdown(text)
+        return []
+    last_pos = 0
+    extracted_codes = []
+    for m in matches:
+        before = text[last_pos:m.start()].strip()
+        if before:
+            st.markdown(before)
+        code = m.group(1).strip()
+        if code:
+            extracted_codes.append(code)
+            st.code(code, language="python") # Красивый блок кода с кнопкой "Copy"
+        last_pos = m.end()
+    after = text[last_pos:].strip()
+    if after:
+        st.markdown(after)
+    return extracted_codes
+
+# Запускаем Python-код в отдельном процессе с таймаутом 5 секунд
+def run_python_code(code_str):
+    try:
+        # Передаем тестовые ответы, чтобы input() не зависал
+        test_inputs = "тест\n1\n2\n3\n4\n5\n"
+        process = subprocess.run(
+            [sys.executable, "-c", code_str],
+            input=test_inputs,
+            text=True,
+            capture_output=True,
+            timeout=5
+        )
+        return process.stdout, process.stderr
+    except subprocess.TimeoutExpired:
+        return None, "⏰ Превышено время ожидания (5 сек). Возможно, код ждёт ввода или зациклился."
+    except Exception as e:
+        return None, f"Ошибка запуска: {e}"
+
 # ==========================================
-# 4. АВТОРИЗАЦИЯ
+# 4. АВТОРИЗАЦИЯ (С ЗАПОМИНАНИЕМ ЧЕРЕЗ ССЫЛКУ)
 # ==========================================
 if "user" not in st.session_state: st.session_state.user = None
 
+# Если в session_state пусто, проверяем токен в ссылке (после F5)
+if st.session_state.user is None:
+    saved_token = st.query_params.get("token")
+    if saved_token:
+        found_user = get_user_by_token(saved_token)
+        if found_user:
+            st.session_state.user = found_user
+
+# Если пользователь всё ещё не вошел, показываем окно входа
 if st.session_state.user is None:
     st.title("🔐 Вход в KiderRUS-AI(KRA)")
     tab1, tab2 = st.tabs(["Вход", "Регистрация"])
+    
     with tab1:
         with st.form("login_form"):
             log_user = st.text_input("Логин")
@@ -211,8 +304,12 @@ if st.session_state.user is None:
             if st.form_submit_button("Войти"):
                 if authenticate_user(log_user, log_pass):
                     st.session_state.user = log_user
+                    # Сохраняем токен в базу и в ссылку браузера
+                    token = create_session_token(log_user)
+                    st.query_params["token"] = token
                     st.rerun()
                 else: st.error("Неверный логин или пароль")
+                    
     with tab2:
         with st.form("register_form"):
             reg_user = st.text_input("Придумай логин")
@@ -221,7 +318,7 @@ if st.session_state.user is None:
                 if len(reg_user) < 3 or len(reg_pass) < 4: st.warning("Логин от 3, пароль от 4.")
                 elif register_user(reg_user, reg_pass): st.success("Аккаунт создан! Войдите.")
                 else: st.error("Этот логин уже занят.")
-    st.stop() 
+    st.stop()
 
 # ==========================================
 # 5. ИНИЦИАЛИЗАЦИЯ
@@ -235,15 +332,14 @@ if "current_chat" not in st.session_state:
         st.session_state.current_chat = "Новый чат"
     else: st.session_state.current_chat = all_chats[0]
 
-# Теперь у нас всего один "слот" для файла (и картинки, и документа)
 if "attached_file" not in st.session_state: st.session_state.attached_file = None
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# 6. ЛОГИКА ОТПРАВКИ (ОБЪЕДИНЕННАЯ)
+# 6. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ (С КОД-МАСТЕРОМ)
 # ==========================================
 def process_message(prompt, file):
-    # Если это первое сообщение в новом чате, переименовываем его
+    # Автопереименование нового чата по первому вопросу
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:20] + "..." if prompt else "Файл"
         rename_chat(st.session_state.current_chat, new_title, current_user)
@@ -253,14 +349,12 @@ def process_message(prompt, file):
     image_bytes = None
     document_text = ""
     
-    # Проверяем, что за файл нам прислали
+    # Проверяем прикрепленный файл
     if file:
         if file.name.lower().endswith(('.jpg', '.jpeg', '.png')):
-            # Это картинка
             image_bytes = file.getvalue()
             image_base64 = base64.b64encode(image_bytes).decode('utf-8')
         else:
-            # Это документ
             document_text = extract_text_from_file(file)
 
     display_text = prompt if prompt else "Вот файл."
@@ -277,6 +371,7 @@ def process_message(prompt, file):
                 internet_context = ""
                 wants_video = False
                 wants_image = False
+                wants_code = False
                 video_ids_str = None
                 generated_image_base64 = None
 
@@ -286,6 +381,10 @@ def process_message(prompt, file):
                     wants_video = any(word in prompt.lower() for word in video_keywords)
                     image_keywords = ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]
                     wants_image = any(word in prompt.lower() for word in image_keywords)
+                    
+                    # Проверяем, просит ли пользователь код / программу
+                    code_keywords = ["python", "питон", "код", "программ", "скрипт", "функци", "калькулятор", "игру на", "напиши игру", "напиши код", "как написать"]
+                    wants_code = any(word in prompt.lower() for word in code_keywords)
 
                     # Поиск в интернете
                     search_results = DDGS().text(prompt, max_results=3)
@@ -294,7 +393,18 @@ def process_message(prompt, file):
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
                 # Формируем инструкцию для GigaChat
-                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
+                if wants_code:
+                    secret_instruction = f"""Ты KiderRUS-AI (KRA) в режиме Код-Мастер.
+Пользователь учится в 7 классе и изучает Python. 
+Напиши чистый, понятный код на Python. Обязательно оберни весь код в блок ```python ... ```.
+Внутри кода пиши понятные русские комментарии.
+Не используй сложные библиотеки, если об этом не просят. Используй простые конструкции.
+После блока кода простыми словами объясни, как он работает.
+Вот результаты поиска, если нужны:
+{internet_context}
+"""
+                else:
+                    secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -325,7 +435,19 @@ def process_message(prompt, file):
                     api_messages.append(user_message)
                     response = giga.chat({"messages": api_messages, "max_tokens": 1500, "temperature": 0.7})
                     answer = response.choices[0].message.content
-                    st.markdown(answer)
+                    
+                    # Выводим ответ красиво (с подсветкой кода)
+                    codes_in_answer = render_assistant_content(answer)
+                    
+                    # Если в ответе есть код — даем кнопку для запуска
+                    for code_idx, code_text in enumerate(codes_in_answer):
+                        if st.button("▶️ Запустить код прямо здесь", key=f"live_run_{uuid.uuid4()}_{code_idx}"):
+                            out, err = run_python_code(code_text)
+                            if out: 
+                                st.success("Результат работы программы:")
+                                st.code(out, language="text")
+                            if err: 
+                                st.error(f"Ошибки/предупреждения:\n{err}")
 
                 # Генерация картинки (если просили)
                 if wants_image:
@@ -382,8 +504,16 @@ with st.sidebar:
     st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
     st.markdown(f"<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Привет, {current_user}!</p>", unsafe_allow_html=True)
     
+    # Кнопка выхода (очищает токен в базе и ссылке)
     if st.button("🚪 Выйти", use_container_width=True):
+        if st.session_state.user:
+            conn = sqlite3.connect(DB_NAME)
+            c = conn.cursor()
+            c.execute("UPDATE users SET session_token = NULL WHERE username = ?", (st.session_state.user,))
+            conn.commit()
+            conn.close()
         st.session_state.user = None
+        st.query_params.clear()
         st.rerun()
         
     st.write("---")
@@ -434,9 +564,24 @@ with st.sidebar:
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-for msg in get_messages(st.session_state.current_chat, current_user):
+# Выводим историю сообщений
+for msg_idx, msg in enumerate(get_messages(st.session_state.current_chat, current_user)):
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        if msg["role"] == "assistant":
+            # Для ответов бота используем красивый рендер с кодом
+            extracted_codes = render_assistant_content(msg["content"])
+            # Если в сохраненном сообщении был код, даем кнопку запуска
+            for code_idx, code_text in enumerate(extracted_codes):
+                if st.button("▶️ Запустить код", key=f"hist_run_{st.session_state.current_chat}_{msg_idx}_{code_idx}"):
+                    out, err = run_python_code(code_text)
+                    if out:
+                        st.success("Результат работы программы:")
+                        st.code(out, language="text")
+                    if err:
+                        st.error(f"Ошибки/предупреждения:\n{err}")
+        else:
+            st.markdown(msg["content"])
+            
         if msg.get("image_data"): st.image(base64.b64decode(msg["image_data"]), width=200)
         if msg.get("video_url"):
             for vid in msg["video_url"].split(","):
@@ -445,18 +590,23 @@ for msg in get_messages(st.session_state.current_chat, current_user):
             if not msg["generated_img_url"].startswith("http"): st.image(base64.b64decode(msg["generated_img_url"]), caption="Сгенерированная картинка 🎨")
             else: st.image(msg["generated_img_url"], caption="Сгенерированная картинка 🎨")
 
-# --- НОВЫЙ ОБЪЕДИНЕННЫЙ ЗАГРУЗЧИК (Скрепка) ---
+# Скрепка внизу (принимает всё: фото, PDF, Word, TXT)
 uploaded_file = st.file_uploader(
     "", 
-    type=["jpg", "jpeg", "png", "pdf", "docx", "txt"], # Принимает и фото, и документы
+    type=None, # Разрешаем любые файлы, а проверяем сами
     label_visibility="collapsed", 
     key=f"up_{st.session_state.uploader_key}"
 )
 
 if uploaded_file is not None:
-    st.session_state.attached_file = uploaded_file
+    allowed_extensions = ('.jpg', '.jpeg', '.png', '.pdf', '.docx', '.txt')
+    if uploaded_file.name.lower().endswith(allowed_extensions):
+        st.session_state.attached_file = uploaded_file
+    else:
+        st.error("❌ Этот формат не поддерживается. Загрузи картинку, PDF, Word или TXT.")
+        st.session_state.attached_file = None
 
-# Показываем превью файла
+# Показываем превью прикрепленного файла
 if st.session_state.attached_file is not None:
     file = st.session_state.attached_file
     if file.name.lower().endswith(('.jpg', '.jpeg', '.png')):
@@ -465,11 +615,11 @@ if st.session_state.attached_file is not None:
     else:
         st.info(f"📄 Прикреплен документ: {file.name}")
         
-    # Кнопка для отправки файла без текста
+    # Кнопка "Отправить только файл" (без текста)
     if st.button("📤 Отправить только файл"):
         default_prompt = "Опиши эту картинку." if file.name.lower().endswith(('.jpg', '.jpeg', '.png')) else "Сделай краткий конспект или анализ этого документа."
         process_message(default_prompt, st.session_state.attached_file)
 
-# Поле ввода текста (если пишешь текст и жмешь Enter, файл тоже отправится)
-if prompt := st.chat_input("Спроси что-нибудь или прикрепи файл..."):
+# Поле ввода текста (если пишешь текст и жмешь Enter — файл тоже отправится)
+if prompt := st.chat_input("Спроси что-нибудь, попроси код или прикрепи файл..."):
     process_message(prompt, st.session_state.attached_file)
