@@ -293,30 +293,31 @@ def render_assistant_content(text):
         st.markdown(after)
     return extracted_codes
 
-# Запускаем Python-код, который написал KRA (лимит 2 минуты = 120 секунд)
+# Запускаем Python-код, который написал KRA (лимит 2 минуты)
 def run_python_code(code_str):
-    # Проверяем, есть ли в коде input() (интерактивный ввод)
+    # Проверяем, не пытается ли код запустить свой веб-сервер или бесконечный цикл
+    server_keywords = ["HTTPServer", "serve_forever", "socket.bind", "flask", "streamlit", "uvicorn", "app.run("]
+    if any(word in code_str for word in server_keywords):
+        return None, "⚠️ Этот код запускает свой веб-сервер. На сайте Streamlit Cloud это сделать нельзя, потому что порт уже занят самим сайтом! Скопируй код в VS Code и запусти там — на компьютере он заработает."
+
     has_input = "input(" in code_str
     try:
-        # Заранее подготовленные ответы, если программа просит ввод
         test_inputs = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\nда\nнет\nтест\n"
         env = os.environ.copy()
-        env["PYTHONUNBUFFERED"] = "1"  # Чтобы вывод шел сразу, без задержек
+        env["PYTHONUNBUFFERED"] = "1"
         
-        # Запускаем код в отдельном процессе Python
         process = subprocess.run(
             [sys.executable, "-c", code_str],
             input=test_inputs,
             text=True,
             capture_output=True,
-            timeout=120,  # <--- ЛИМИТ 120 СЕКУНД (2 МИНУТЫ)
+            timeout=120,
             env=env
         )
         
         err_text = process.stderr or ""
         out_text = process.stdout or ""
         
-        # Если программа запросила больше ввода, чем мы дали
         if "EOFError" in err_text:
             return out_text, "⚠️ Это интерактивная игра: она просит вводить данные через input(), а на сайте нет консоли для ввода. Скопируй код в VS Code и запусти там!\n\nЧто успела вывести программа:\n" + out_text
         
@@ -325,7 +326,7 @@ def run_python_code(code_str):
             
         return out_text, err_text
     except subprocess.TimeoutExpired:
-        return None, "⏰ Превышено время ожидания (2 минуты). Скорее всего, в коде бесконечный цикл `while True` без выхода или он очень долго ждёт ввода. Проверь циклы!"
+        return None, "⏰ Превышено время ожидания (2 минуты). Скорее всего, в коде бесконечный цикл `while True` или он очень долго ждёт ввода. Проверь циклы!"
     except Exception as e:
         return None, f"Ошибка запуска: {e}"
 
