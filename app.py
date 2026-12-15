@@ -20,7 +20,7 @@ from duckduckgo_search import DDGS  # Поиск информации в инт�
 # 2. НАСТРОЙКИ СТРАНИЦЫ И ДИЗАЙН (CSS)
 # ==========================================
 # Настраиваем название вкладки в браузере и иконку робота
-st.set_page_config(page_title="KiderRUS-AI(KRA)", page_icon="🤖")
+st.set_page_config(page_title="KiberRUS-AI(KRA)", page_icon="🤖")
 
 # Вставляем CSS-стили для неонового дизайна
 st.markdown("""
@@ -123,7 +123,6 @@ def register_user(username, password):
         conn.commit()
         success = True
     except sqlite3.IntegrityError:
-        # Если такой логин уже есть — вернет False
         success = False 
     conn.close()
     return success
@@ -139,7 +138,7 @@ def authenticate_user(username, password):
 
 # Создаем токен сессии, чтобы не вводить пароль заново после перезагрузки страницы
 def create_session_token(username):
-    token = str(uuid.uuid4())  # Генерируем случайный UUID
+    token = str(uuid.uuid4())
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("UPDATE users SET session_token = ? WHERE username = ?", (token, username))
@@ -218,14 +217,13 @@ init_db()
 def get_youtube_videos(query):
     try:
         url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
-        headers = {'User-Agent': 'Mozilla/5.0'}  # Притворяемся обычным браузером
+        headers = {'User-Agent': 'Mozilla/5.0'}
         response = requests.get(url, headers=headers, timeout=5)
-        # Регуляркой ищем 11-символьные ID видео
         video_ids = re.findall(r'"videoId":"([0-9A-Za-z_-]{11})"', response.text)
         unique_ids = []
         for vid in video_ids:
             if vid not in unique_ids: unique_ids.append(vid)
-        return unique_ids[:3]  # Возвращаем первые 3 видео
+        return unique_ids[:3]
     except: return []
 
 # Вытаскиваем текст из документа (PDF, Word или TXT)
@@ -233,17 +231,14 @@ def extract_text_from_file(uploaded_file):
     text = ""
     try:
         if uploaded_file.name.endswith('.pdf'):
-            # Читаем PDF постранично
             pdf_reader = pypdf.PdfReader(uploaded_file)
             for page in pdf_reader.pages:
                 text += (page.extract_text() or "") + "\n"
         elif uploaded_file.name.endswith('.docx'):
-            # Читаем Word по абзацам
             doc = docx.Document(uploaded_file)
             for para in doc.paragraphs:
                 text += para.text + "\n"
         elif uploaded_file.name.endswith('.txt'):
-            # Читаем обычный текст
             text = uploaded_file.getvalue().decode('utf-8')
     except Exception as e:
         st.error(f"Ошибка при чтении файла: {e}")
@@ -264,10 +259,9 @@ if st.session_state.user is None:
 
 # Если пользователь всё еще не вошел — показываем экран входа
 if st.session_state.user is None:
-    st.title("🔐 Вход в KiderRUS-AI(KRA)")
+    st.title("🔐 Вход в KiberRUS-AI(KRA)")
     tab1, tab2 = st.tabs(["Вход", "Регистрация"])
     
-    # Вкладка "Вход"
     with tab1:
         with st.form("login_form"):
             log_user = st.text_input("Логин")
@@ -275,13 +269,11 @@ if st.session_state.user is None:
             if st.form_submit_button("Войти"):
                 if authenticate_user(log_user, log_pass):
                     st.session_state.user = log_user
-                    # Сохраняем токен в базу и в адресную строку
                     token = create_session_token(log_user)
                     st.query_params["token"] = token
                     st.rerun()
                 else: st.error("Неверный логин или пароль")
                     
-    # Вкладка "Регистрация"
     with tab2:
         with st.form("register_form"):
             reg_user = st.text_input("Придумай логин")
@@ -293,14 +285,13 @@ if st.session_state.user is None:
                     st.success("Аккаунт создан! Войдите во вкладке 'Вход'.")
                 else: 
                     st.error("Этот логин уже занят.")
-    st.stop()  # Останавливаем сайт, пока не войдут
+    st.stop()
 
 # ==========================================
 # 6. ИНИЦИАЛИЗАЦИЯ ДЛЯ ВОШЕДШЕГО ПОЛЬЗОВАТЕЛЯ
 # ==========================================
 current_user = st.session_state.user
 
-# Если текущий чат ещё не выбран — берём первый или создаём "Новый чат"
 if "current_chat" not in st.session_state:
     all_chats = get_all_chats(current_user)
     if not all_chats:
@@ -309,7 +300,6 @@ if "current_chat" not in st.session_state:
     else: 
         st.session_state.current_chat = all_chats[0]
 
-# Память для прикрепленного файла и сброса скрепки
 if "attached_file" not in st.session_state: st.session_state.attached_file = None
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
@@ -317,7 +307,6 @@ if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 # 7. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ
 # ==========================================
 def process_message(prompt, file):
-    # Если это первое сообщение в чате "Новый чат" — переименовываем его
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:20] + "..." if prompt else "Файл"
         rename_chat(st.session_state.current_chat, new_title, current_user)
@@ -327,27 +316,21 @@ def process_message(prompt, file):
     image_bytes = None
     document_text = ""
     
-    # Проверяем, какой файл прикрепил пользователь
     if file:
         if file.name.lower().endswith(('.jpg', '.jpeg', '.png')):
-            # Картинка -> кодируем в Base64 для базы и отправки
             image_bytes = file.getvalue()
             image_base64 = base64.b64encode(image_bytes).decode('utf-8')
         else:
-            # Документ -> вытаскиваем из него текст
             document_text = extract_text_from_file(file)
 
-    # Показываем сообщение пользователя в чате
     display_text = prompt if prompt else "Вот файл."
     with st.chat_message("user"):
         st.markdown(display_text)
         if image_base64: st.image(base64.b64decode(image_base64), width=200)
         if document_text: st.info(f"📄 Прикреплен документ: {file.name}")
         
-    # Сохраняем сообщение пользователя в базу
     save_message(st.session_state.current_chat, current_user, "user", display_text, image_base64)
 
-    # Бот начинает думать
     with st.chat_message("assistant"):
         with st.spinner("KRA думает..."):
             try:
@@ -358,22 +341,18 @@ def process_message(prompt, file):
                 generated_image_base64 = None
 
                 if prompt:
-                    # Проверяем, не просит ли пользователь видео
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
                     wants_video = any(word in prompt.lower() for word in video_keywords)
                     
-                    # Проверяем, не просит ли пользователь нарисовать картинку
                     image_keywords = ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]
                     wants_image = any(word in prompt.lower() for word in image_keywords)
 
-                    # Ищем информацию в интернете через DuckDuckGo
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                # Инструкция для нейросети
-                secret_instruction = f"""Ты KiderRUS-AI (KRA), мой личный друг и ИИ-помощник.
+                secret_instruction = f"""Ты KiberRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -387,7 +366,6 @@ def process_message(prompt, file):
 4. Если я прошу нарисовать или найти видео, сначала ответь текстом, потом появится медиа.
 """
                 
-                # Отправляем запрос в GigaChat
                 with GigaChat(
                     credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max",
                     base_url="https://api.giga.chat/v1", verify_ssl_certs=False
@@ -398,7 +376,6 @@ def process_message(prompt, file):
                         api_messages.append({"role": msg["role"], "content": msg["content"]})
                     
                     user_message = {"role": "user", "content": prompt}
-                    # Если есть картинка — прикрепляем её к запросу
                     if image_bytes:
                         file_obj = io.BytesIO(image_bytes)
                         file_obj.name = "image.jpg" 
@@ -408,23 +385,20 @@ def process_message(prompt, file):
                     api_messages.append(user_message)
                     response = giga.chat({"messages": api_messages, "max_tokens": 1500, "temperature": 0.7})
                     answer = response.choices[0].message.content
-                    st.markdown(answer)  # Просто выводим ответ бота
+                    st.markdown(answer)
 
-                # ГЕНЕРАЦИЯ КАРТИНКИ (если просили)
                 if wants_image:
                     clean_img_query = prompt.lower()
                     for word in ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]:
                         clean_img_query = clean_img_query.replace(word, "")
                     clean_img_query = clean_img_query.strip() or prompt
 
-                    # Пытаемся нарисовать через GigaChat
                     try:
                         with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max", base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga_img:
                             img_response = giga_img.images.generate(model="GigaChat", prompt=clean_img_query)
                             img_data = requests.get(img_response.data[0].url).content
                             generated_image_base64 = base64.b64encode(img_data).decode('utf-8')
                     except:
-                        # Если GigaChat не смог — переводим на английский и рисуем через Pollinations
                         try:
                             with GigaChat(credentials=AUTH_KEY, scope="GIGACHAT_API_PERS", model="GigaChat-2-Max", base_url="https://api.giga.chat/v1", verify_ssl_certs=False) as giga_trans:
                                 trans_resp = giga_trans.chat({"messages": [{"role": "user", "content": f"Translate to English, return ONLY translation: {clean_img_query}"}]})
@@ -437,7 +411,6 @@ def process_message(prompt, file):
                     if generated_image_base64:
                         st.image(base64.b64decode(generated_image_base64), caption="Твоя картинка готова!")
 
-                # ПОИСК ВИДЕО (если просили)
                 elif wants_video:
                     clean_query = prompt.lower()
                     for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о", "дай"]:
@@ -450,13 +423,11 @@ def process_message(prompt, file):
                         for vid in video_ids_str.split(","):
                             if vid: st.video(f"https://www.youtube.com/watch?v={vid}")
 
-                # Сохраняем ответ бота в базу данных
                 save_message(st.session_state.current_chat, current_user, "assistant", answer, video_url=video_ids_str, generated_img_url=generated_image_base64)
 
             except Exception as e:
                 st.error(f"Критическая ошибка: {e}")
 
-    # Очищаем прикрепленный файл после отправки и перезагружаем сайт
     st.session_state.attached_file = None
     st.session_state.uploader_key += 1
     st.rerun()
@@ -465,11 +436,9 @@ def process_message(prompt, file):
 # 8. БОКОВАЯ ПАНЕЛЬ (МЕНЮ СЛЕВА)
 # ==========================================
 with st.sidebar:
-    # Логотип и приветствие
-    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiderRUS-AI(KRA)</h1>", unsafe_allow_html=True)
+    st.markdown("<h1 style='text-align: center; color: #fde047; margin-bottom: 0;'>KiberRUS-AI(KRA)</h1>", unsafe_allow_html=True)
     st.markdown(f"<p style='text-align: center; color: #cbd5e1; font-size: 14px; margin-top: 5px;'>Привет, {current_user}!</p>", unsafe_allow_html=True)
     
-    # Кнопка выхода (удаляет токен из базы и адресной строки)
     if st.button("🚪 Выйти", use_container_width=True):
         if st.session_state.user:
             conn = sqlite3.connect(DB_NAME)
@@ -484,7 +453,6 @@ with st.sidebar:
     st.write("---")
     st.header("Мои чаты 💬")
     
-    # Кнопка создания нового чата
     if st.button("➕ Создать новый чат", use_container_width=True):
         new_chat_name = f"Новый чат {len(get_all_chats(current_user)) + 1}"
         create_chat(new_chat_name, current_user)
@@ -493,7 +461,6 @@ with st.sidebar:
 
     st.write("---")
     
-    # Список чатов в виде переключателей
     chat_names = get_all_chats(current_user)
     if not chat_names:
         create_chat("Новый чат", current_user)
@@ -507,7 +474,6 @@ with st.sidebar:
         st.rerun()
 
     st.write("---")
-    # Переименование чата
     st.write("✏️ **Переименовать:**")
     new_name = st.text_input("Новое имя:", value=st.session_state.current_chat, label_visibility="collapsed")
     
@@ -518,7 +484,6 @@ with st.sidebar:
             st.rerun()
 
     st.write("---")
-    # Удаление чата
     if st.button("🗑️ Удалить этот чат", use_container_width=True):
         delete_chat_db(st.session_state.current_chat, current_user)
         remaining_chats = get_all_chats(current_user)
@@ -534,31 +499,26 @@ with st.sidebar:
 # ==========================================
 st.title(f"💬 {st.session_state.current_chat}")
 
-# Проходимся по всем сохраненным сообщениям и рисуем их на экране
 for msg in get_messages(st.session_state.current_chat, current_user):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         
-        # Если в сообщении была картинка пользователя — показываем
         if msg.get("image_data"): 
             st.image(base64.b64decode(msg["image_data"]), width=200)
             
-        # Если были видео с YouTube — вставляем плееры
         if msg.get("video_url"):
             for vid in msg["video_url"].split(","):
                 if vid: st.video(f"https://www.youtube.com/watch?v={vid}")
                 
-        # Если бот сгенерировал картинку — показываем
         if msg.get("generated_img_url"):
             if not msg["generated_img_url"].startswith("http"): 
                 st.image(base64.b64decode(msg["generated_img_url"]), caption="Сгенерированная картинка 🎨")
             else: 
                 st.image(msg["generated_img_url"], caption="Сгенерированная картинка 🎨")
 
-# Скрепка внизу (принимает фото, PDF, Word, TXT)
 uploaded_file = st.file_uploader(
     "", 
-    type=None,  # Разрешаем любые файлы, а проверяем сами
+    type=None, 
     label_visibility="collapsed", 
     key=f"up_{st.session_state.uploader_key}"
 )
@@ -571,7 +531,6 @@ if uploaded_file is not None:
         st.error("❌ Этот формат не поддерживается. Загрузи картинку, PDF, Word или TXT.")
         st.session_state.attached_file = None
 
-# Показываем превью прикрепленного файла
 if st.session_state.attached_file is not None:
     file = st.session_state.attached_file
     if file.name.lower().endswith(('.jpg', '.jpeg', '.png')):
@@ -580,11 +539,9 @@ if st.session_state.attached_file is not None:
     else:
         st.info(f"📄 Прикреплен документ: {file.name}")
         
-    # Кнопка для отправки только файла без текста
     if st.button("📤 Отправить только файл"):
         default_prompt = "Опиши эту картинку." if file.name.lower().endswith(('.jpg', '.jpeg', '.png')) else "Сделай краткий конспект или анализ этого документа."
         process_message(default_prompt, st.session_state.attached_file)
 
-# Поле ввода текста в самом низу
 if prompt := st.chat_input("Спроси что-нибудь или прикрепи файл..."):
     process_message(prompt, st.session_state.attached_file)
