@@ -62,11 +62,9 @@ st.markdown("""
             width: 45px; height: 45px; min-height: 45px; background: transparent !important; border: none !important; padding: 0 !important;
         }
         [data-testid="stFileUploaderDropzone"] { min-height: 45px !important; padding: 0 !important; background: transparent !important; border: none !important; }
-        /* Прячем стандартные надписи "Drag and drop" */
         [data-testid="stFileUploaderDropzoneInstructions"], 
         [data-testid="stFileUploader"] label, 
         [data-testid="stFileUploader"] button span { display: none !important; }
-        /* Рисуем круглую белую кнопку со скрепкой SVG */
         [data-testid="stFileUploader"] button {
             width: 45px !important; height: 45px !important; border-radius: 50% !important; background-color: #ffffff !important; 
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%233b0764" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>') !important;
@@ -87,14 +85,14 @@ DB_NAME = 'kra_database.db'  # Имя файла базы данных
 
 # Функция создает таблицы при старте и обновляет старую базу
 def init_db():
-    conn = sqlite3.connect(DB_NAME)  # Подключаемся к базе
-    c = conn.cursor()                # Создаем курсор для команд
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
     
     # Таблица пользователей: логин, хеш пароля, токен для входа
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password TEXT, session_token TEXT)''')
     # Таблица чатов: название чата и логин владельца
     c.execute('''CREATE TABLE IF NOT EXISTS chats (name TEXT, username TEXT, PRIMARY KEY (name, username))''')
-    # Таблица сообщений: чат, логин, роль (user/assistant), текст, фото, видео, картинка
+    # Таблица сообщений: чат, логин, роль, текст, фото, видео, картинка
     c.execute('''CREATE TABLE IF NOT EXISTS messages (chat_name TEXT, username TEXT, role TEXT, content TEXT, image_data TEXT, video_url TEXT, generated_img_url TEXT)''')
     
     # Безопасно добавляем колонки, если база была создана в прошлой версии
@@ -107,8 +105,8 @@ def init_db():
     try: c.execute("ALTER TABLE messages ADD COLUMN generated_img_url TEXT")
     except: pass
     
-    conn.commit()  # Сохраняем изменения
-    conn.close()   # Закрываем соединение
+    conn.commit()
+    conn.close()
 
 # Превращаем пароль в необратимый хеш (SHA-256)
 def hash_password(password):
@@ -213,7 +211,7 @@ init_db()
 # ==========================================
 # 4. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (Видео и Документы)
 # ==========================================
-# Ищем видео на YouTube (вытаскиваем их ID из кода страницы поиска)
+# Ищем видео на YouTube
 def get_youtube_videos(query):
     try:
         url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
@@ -304,9 +302,10 @@ if "attached_file" not in st.session_state: st.session_state.attached_file = Non
 if "uploader_key" not in st.session_state: st.session_state.uploader_key = 0
 
 # ==========================================
-# 7. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ
+# 7. ЛОГИКА ОТПРАВКИ СООБЩЕНИЯ (ИСПРАВЛЕНА РИСОВАЛКА)
 # ==========================================
 def process_message(prompt, file):
+    # Если это первое сообщение в чате "Новый чат" — переименовываем его
     if len(get_messages(st.session_state.current_chat, current_user)) == 0 and "Новый чат" in st.session_state.current_chat:
         new_title = prompt[:20] + "..." if prompt else "Файл"
         rename_chat(st.session_state.current_chat, new_title, current_user)
@@ -341,18 +340,31 @@ def process_message(prompt, file):
                 generated_image_base64 = None
 
                 if prompt:
+                    p_low = prompt.lower()
+                    # УЛУЧШЕННЫЕ ТРИГГЕРЫ: ловим любые формы слов
                     video_keywords = ["видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи"]
-                    wants_video = any(word in prompt.lower() for word in video_keywords)
+                    wants_video = any(word in p_low for word in video_keywords)
                     
-                    image_keywords = ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]
-                    wants_image = any(word in prompt.lower() for word in image_keywords)
+                    image_keywords = ["нарис", "сгенерир", "картинк", "открытк", "изобрази"]
+                    wants_image = any(word in p_low for word in image_keywords)
 
+                    # Ищем информацию в интернете
                     search_results = DDGS().text(prompt, max_results=3)
                     if search_results:
                         for res in search_results:
                             internet_context += f"Заголовок: {res.get('title')}\nСсылка: {res.get('href')}\nТекст: {res.get('body')}\n\n"
 
-                secret_instruction = f"""Ты KiberRUS-AI (KRA), мой личный друг и ИИ-помощник.
+                # Если просят нарисовать, прямо запрещаем GigaChat отказываться
+                if wants_image:
+                    secret_instruction = f"""Ты KiberRUS-AI (KRA), мой личный друг и ИИ-помощник.
+Пользователь просит нарисовать картинку. 
+Ты НЕ ДОЛЖЕН писать "я не умею рисовать" или давать инструкции! 
+Просто уверенно ответь одной фразой, например: "Сейчас нарисую для тебя! 🎨" (и добавь пару добрых слов).
+Картинка сгенерируется автоматически. Вот контекст поиска (если есть):
+{internet_context}
+"""
+                else:
+                    secret_instruction = f"""Ты KiberRUS-AI (KRA), мой личный друг и ИИ-помощник.
 Вот результаты поиска из интернета:
 {internet_context}
 
@@ -362,8 +374,7 @@ def process_message(prompt, file):
 Твои правила:
 1. Общайся живо и дружелюбно.
 2. Обязательно используй эмодзи.
-3. Если есть текст документа, используй его для ответа (сделай конспект или найди ответ).
-4. Если я прошу нарисовать или найти видео, сначала ответь текстом, потом появится медиа.
+3. Если есть текст документа, используй его для ответа.
 """
                 
                 with GigaChat(
@@ -387,9 +398,10 @@ def process_message(prompt, file):
                     answer = response.choices[0].message.content
                     st.markdown(answer)
 
+                # ГЕНЕРАЦИЯ КАРТИНКИ
                 if wants_image:
                     clean_img_query = prompt.lower()
-                    for word in ["нарисуй", "сгенерируй", "сделай картинку", "покажи картинку"]:
+                    for word in ["нарисуй", "нарисовать", "нарисуешь", "нарисуем", "сгенерируй", "сделай картинку", "покажи картинку", "открытку", "открытка", "пожалуйста", "давай"]:
                         clean_img_query = clean_img_query.replace(word, "")
                     clean_img_query = clean_img_query.strip() or prompt
 
@@ -411,6 +423,7 @@ def process_message(prompt, file):
                     if generated_image_base64:
                         st.image(base64.b64decode(generated_image_base64), caption="Твоя картинка готова!")
 
+                # ПОИСК ВИДЕО
                 elif wants_video:
                     clean_query = prompt.lower()
                     for word in ["найди", "видео", "ролик", "ютуб", "youtube", "смотреть", "клип", "фильм", "трек", "музыка", "видос", "включи", "покажи", "про", "о", "дай"]:
